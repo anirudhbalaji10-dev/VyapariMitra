@@ -2,9 +2,9 @@
 import { useEffect, useState } from 'react';
 export const SHOP = 'My Kirana Store';
 export const inr = (p: number) => '₹' + (p / 100).toLocaleString('en-IN', { minimumFractionDigits: p % 100 ? 2 : 0, maximumFractionDigits: 2 });
-export type Product = { id: string; name: string; sku: string; barcode: string; category: string; unit: string; costPaise: number; pricePaise: number; gstBps: number; stock: number; min: number; expiry?: string; archived?: boolean };
+export type Product = { id: string; name: string; sku: string; barcode: string; category: string; unit: string; costPaise: number; pricePaise: number; gstBps: number; stock: number; min: number; expiry?: string; loose?: boolean; archived?: boolean };
 export type SaleItem = { productId: string; name: string; qty: number; unitPaise: number; costPaise: number; gstBps: number; discountPaise: number; netPaise: number };
-export type Sale = { id: string; billNo: string; t: number; items: SaleItem[]; subtotalPaise: number; discountPaise: number; taxPaise: number; totalPaise: number; method: string; customer: string; customerId?: string; refunded?: number; by: string };
+export type Sale = { id: string; billNo: string; t: number; items: SaleItem[]; subtotalPaise: number; discountPaise: number; taxPaise: number; totalPaise: number; method: string; customer: string; customerId?: string; refunded?: number; returns?: { t: number; by: string; lines: { productId: string; qty: number; amountPaise: number }[] }[]; retPaise?: number; retTax?: number; retCogs?: number; by: string };
 export type Move = { id: string; t: number; productId: string; name: string; delta: number; after: number; type: string; by: string };
 export type DB = { n: number; products: Product[]; sales: Sale[]; moves: Move[]; customers: Customer[]; ledger: Ledger[]; expenses: Expense[]; purchases: Purchase[]; settings: Settings };
 const KEY = 'vm-local-v1';
@@ -34,31 +34,31 @@ export function addProduct(v: Omit<Product, 'id' | 'archived'>, by: string) {
 export function updateProduct(id: string, v: Partial<Omit<Product, 'id' | 'stock'>>) { const p = read().products.find((x) => x.id === id); if (p) { Object.assign(p, v); write(); } }
 export function adjustStock(id: string, delta: number, by: string) {
   const p = read().products.find((x) => x.id === id); if (!p) throw new Error('Product not found');
-  if (!Number.isInteger(delta) || delta === 0) throw new Error('Enter a whole number, not zero');
+  if (!Number.isFinite(delta) || delta === 0 || (!p.loose && !Number.isInteger(delta))) throw new Error('Enter a whole number, not zero');
   if (p.stock + delta < 0) throw new Error(`Stock cannot go below zero. Current stock is ${p.stock}.`);
-  p.stock += delta; read().moves.push(mv(p, delta, 'adjustment', by)); write();
+  p.stock = Math.round((p.stock + delta) * 1000) / 1000; read().moves.push(mv(p, delta, 'adjustment', by)); write();
 }
 export function checkout(cart: { id: string; qty: number }[], discountPaise: number, method: string, customer: string, by: string, maxDiscPct: number, customerId?: string): Sale {
   const d = read(); let sub = 0; const cu = customerId ? d.customers.find((c) => c.id === customerId) : undefined; if (method === 'credit' && !cu) throw new Error('Select a customer for a credit sale');
   const ls = cart.map((c) => {
     const p = d.products.find((x) => x.id === c.id);
     if (!p || p.archived) throw new Error('An item is no longer available');
-    if (!Number.isInteger(c.qty) || c.qty < 1) throw new Error('Invalid quantity');
+    if (!(c.qty > 0) || (!p.loose && !Number.isInteger(c.qty))) throw new Error('Invalid quantity');
     if (p.stock < c.qty) throw new Error(`Only ${p.stock} of ${p.name} in stock`);
-    sub += p.pricePaise * c.qty; return { p, qty: c.qty };
+    sub += Math.round(p.pricePaise * c.qty); return { p, qty: c.qty };
   });
   if (!ls.length) throw new Error('The bill is empty');
   if (discountPaise < 0 || discountPaise > sub) throw new Error('Discount cannot be more than the bill total');
   if (discountPaise > (sub * maxDiscPct) / 100) throw new Error(`Your discount limit is ${maxDiscPct}% of the bill`);
   let alloc = 0, tax = 0;
   const items: SaleItem[] = ls.map(({ p, qty }, i) => {
-    const t = p.pricePaise * qty, disc = i === ls.length - 1 ? discountPaise - alloc : Math.round((discountPaise * t) / sub);
+    const t = Math.round(p.pricePaise * qty), disc = i === ls.length - 1 ? discountPaise - alloc : Math.round((discountPaise * t) / sub);
     alloc += disc; const net = t - disc; tax += Math.round((net * p.gstBps) / (10000 + p.gstBps));
     return { productId: p.id, name: p.name, qty, unitPaise: p.pricePaise, costPaise: p.costPaise, gstBps: p.gstBps, discountPaise: disc, netPaise: net };
   });
   const no = d.n++;
   const sale: Sale = { id: 's' + no, billNo: 'B-' + String(no).padStart(6, '0'), t: Date.now(), items, subtotalPaise: sub, discountPaise, taxPaise: tax, totalPaise: sub - discountPaise, method, customer: cu ? cu.name : customer, customerId: cu?.id, by };
-  ls.forEach(({ p, qty }) => { p.stock -= qty; d.moves.push(mv(p, -qty, 'sale ' + sale.billNo, by)); });
+  ls.forEach(({ p, qty }) => { p.stock = Math.round((p.stock - qty) * 1000) / 1000; d.moves.push(mv(p, -qty, 'sale ' + sale.billNo, by)); });
   if (method === 'credit' && cu) { cu.balancePaise += sale.totalPaise; d.ledger.push({ id: rid(), t: Date.now(), customerId: cu.id, type: 'credit_given', amountPaise: sale.totalPaise, ref: sale.billNo }); }
   d.sales.unshift(sale); write(); return sale;
 }
@@ -73,13 +73,6 @@ export function recordPayment(id: string, amt: number) {
   if (amt <= 0 || amt > c.balancePaise) throw new Error(`Enter an amount up to ${inr(c.balancePaise)}`);
   c.balancePaise -= amt; read().ledger.push({ id: rid(), t: Date.now(), customerId: id, type: 'payment_received', amountPaise: amt, ref: '' }); write();
 }
-export function refundSale(id: string, by: string) {
-  const d = read(); const s = d.sales.find((x) => x.id === id); if (!s || s.refunded) throw new Error('This bill cannot be refunded');
-  s.items.forEach((i) => { const p = d.products.find((x) => x.id === i.productId); if (p) { p.stock += i.qty; d.moves.push(mv(p, i.qty, 'refund ' + s.billNo, by)); } });
-  const c = s.customerId ? d.customers.find((x) => x.id === s.customerId) : undefined;
-  if (c && s.method === 'credit') { c.balancePaise -= s.totalPaise; d.ledger.push({ id: rid(), t: Date.now(), customerId: c.id, type: 'credit_reversed', amountPaise: s.totalPaise, ref: s.billNo }); }
-  s.refunded = Date.now(); write();
-}
 export function addExpense(v: Omit<Expense, 'id' | 't'>) { read().expenses.unshift({ ...v, id: rid(), t: Date.now() }); write(); }
 export function createPurchase(v: { supplier: string; invoice: string; paid: boolean; items: Purchase['items'] }) {
   if (!v.supplier) throw new Error('Enter the supplier name'); if (!v.items.length) throw new Error('Add at least one item');
@@ -87,12 +80,12 @@ export function createPurchase(v: { supplier: string; invoice: string; paid: boo
 }
 export function receivePurchase(id: string, by: string) {
   const d = read(); const pu = d.purchases.find((x) => x.id === id); if (!pu || pu.status === 'received') throw new Error('Already received');
-  pu.items.forEach((i) => { const p = d.products.find((x) => x.id === i.productId); if (p) { p.stock += i.qty; p.costPaise = i.costPaise; d.moves.push(mv(p, i.qty, 'purchase ' + (pu.invoice || pu.id.slice(0, 4)), by)); } });
+  pu.items.forEach((i) => { const p = d.products.find((x) => x.id === i.productId); if (p) { p.stock = Math.round((p.stock + i.qty) * 1000) / 1000; p.costPaise = i.costPaise; d.moves.push(mv(p, i.qty, 'purchase ' + (pu.invoice || pu.id.slice(0, 4)), by)); } });
   pu.status = 'received'; write();
 }
 export function metrics(d: DB, from: number, to = Infinity) {
   const S = d.sales.filter((s) => !s.refunded && s.t >= from && s.t < to), sum = (f: (s: Sale) => number) => S.reduce((a, s) => a + f(s), 0);
-  const rev = sum((s) => s.totalPaise), tax = sum((s) => s.taxPaise), disc = sum((s) => s.discountPaise), cogs = sum((s) => s.items.reduce((b, i) => b + i.costPaise * i.qty, 0));
+  const rev = sum(sRev), tax = sum(sTax), disc = sum((s) => s.discountPaise), cogs = sum(sCogs);
   const exp = d.expenses.filter((e) => e.t >= from && e.t < to).reduce((a, e) => a + e.amountPaise, 0), gp = rev - tax - cogs;
   return { S, rev, tax, disc, cogs, gp, exp, op: gp - exp };
 }
@@ -110,3 +103,32 @@ export function importData(j: string) {
   o.customers ??= []; o.ledger ??= []; o.expenses ??= []; o.purchases ??= []; o.moves ??= []; o.settings ??= { ...DEFAULTS }; db = o; write();
 }
 export function deleteExpense(id: string) { const d = read(); d.expenses = d.expenses.filter((e) => e.id !== id); write(); }
+export function updateCustomer(id: string, v: { name: string; phone: string; address: string }) { const c = read().customers.find((x) => x.id === id); if (c) { Object.assign(c, v); write(); } }
+export const retQty = (s: Sale, pid: string) => (s.returns || []).reduce((a, r) => a + r.lines.filter((l) => l.productId === pid).reduce((b, l) => b + l.qty, 0), 0);
+export const sRev = (s: Sale) => s.totalPaise - (s.retPaise || 0);
+export const sTax = (s: Sale) => s.taxPaise - (s.retTax || 0);
+export const sCogs = (s: Sale) => s.items.reduce((b, i) => b + i.costPaise * i.qty, 0) - (s.retCogs || 0);
+export const keptItems = (s: Sale) => s.items.map((i) => { const a = (s.returns || []).reduce((x, r) => x + r.lines.filter((l) => l.productId === i.productId).reduce((y, l) => y + l.amountPaise, 0), 0); return { ...i, qty: Math.round((i.qty - retQty(s, i.productId)) * 1000) / 1000, netPaise: i.netPaise - a }; }).filter((i) => i.qty > 0);
+export function returnItems(id: string, lines: { productId: string; qty: number }[], by: string) {
+  const d = read(); const s = d.sales.find((x) => x.id === id); if (!s || s.refunded) throw new Error('This bill cannot be returned');
+  const got = lines.filter((l) => l.qty > 0); if (!got.length) throw new Error('Enter a quantity to return');
+  let amt = 0, tax = 0, cogs = 0; const out: { productId: string; qty: number; amountPaise: number }[] = [];
+  got.forEach((l) => {
+    const i = s.items.find((x) => x.productId === l.productId); if (!i) throw new Error('Item not on this bill');
+    const done = retQty(s, i.productId), left = Math.round((i.qty - done) * 1000) / 1000;
+    if (l.qty > left) throw new Error(`Only ${left} of ${i.name} can still be returned`);
+    const a = Math.round((i.netPaise * (done + l.qty)) / i.qty) - Math.round((i.netPaise * done) / i.qty);
+    amt += a; tax += Math.round((a * i.gstBps) / (10000 + i.gstBps)); cogs += Math.round(i.costPaise * l.qty); out.push({ productId: i.productId, qty: l.qty, amountPaise: a });
+  });
+  out.forEach((o) => { const p = d.products.find((x) => x.id === o.productId); if (p) { p.stock = Math.round((p.stock + o.qty) * 1000) / 1000; d.moves.push(mv(p, o.qty, 'return ' + s.billNo, by)); } });
+  (s.returns ??= []).push({ t: Date.now(), by, lines: out });
+  s.retPaise = (s.retPaise || 0) + amt; s.retTax = (s.retTax || 0) + tax; s.retCogs = (s.retCogs || 0) + cogs;
+  const c = s.customerId ? d.customers.find((x) => x.id === s.customerId) : undefined;
+  if (c && s.method === 'credit') { c.balancePaise -= amt; d.ledger.push({ id: rid(), t: Date.now(), customerId: c.id, type: 'credit_reversed', amountPaise: amt, ref: s.billNo }); }
+  if (s.items.every((i) => retQty(s, i.productId) >= i.qty - 1e-9)) s.refunded = Date.now();
+  write();
+}
+export function refundSale(id: string, by: string) {
+  const s = read().sales.find((x) => x.id === id); if (!s) throw new Error('Bill not found');
+  returnItems(id, s.items.map((i) => ({ productId: i.productId, qty: Math.round((i.qty - retQty(s, i.productId)) * 1000) / 1000 })), by);
+}

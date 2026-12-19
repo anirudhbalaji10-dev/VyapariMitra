@@ -15,9 +15,9 @@ export default function Receipt({ s }: { s: Sale }) {
   const wa = (ph ? 'https://wa.me/91' + ph : 'https://wa.me/') + '?text=' + encodeURIComponent(`${st.shop}\nBill ${s.billNo}\n${s.items.map((i) => `${i.name} x ${i.qty}`).join(', ')}\nTotal: ${inr(s.totalPaise)}\nThank you, visit again!`);
   return <div className="card receipt"><h2 className="center" style={{ marginBottom: 0 }}>{st.shop}</h2>
     <p className="mut center" style={{ margin: 0, fontSize: '.85rem' }}>{st.address}{st.phone && ' · ' + st.phone}{st.gstin && <><br />GSTIN: {st.gstin}</>}</p>
-    {s.refunded && <p className="err center"><b>REFUNDED</b></p>}
+    {s.refunded && <p className="err center"><b>REFUNDED</b></p>}{!!s.retPaise && !s.refunded && <p className="err center">Partly returned: {inr(s.retPaise)} refunded</p>}
     <p className="mut center">{st.gstin ? 'Tax invoice ' : ''}{s.billNo} · {new Date(s.t).toLocaleString('en-IN')}{s.customer ? ' · ' + s.customer : ''}</p>
-    <table><tbody>{s.items.map((i) => <tr key={i.productId}><td>{i.name}<br /><span className="mut">{i.qty} × {inr(i.unitPaise)}</span></td><td style={{ textAlign: 'right' }}>{inr(i.unitPaise * i.qty)}</td></tr>)}</tbody></table>
+    <table><tbody>{s.items.map((i) => <tr key={i.productId}><td>{i.name}<br /><span className="mut">{i.qty} × {inr(i.unitPaise)}</span></td><td style={{ textAlign: 'right' }}>{inr(Math.round(i.unitPaise * i.qty))}</td></tr>)}</tbody></table>
     <div className="tot"><span>Subtotal</span><span>{inr(s.subtotalPaise)}</span></div>
     {s.discountPaise > 0 && <div className="tot"><span>Discount</span><span>− {inr(s.discountPaise)}</span></div>}
     <div className="tot"><b>Total</b><b className="big">{inr(s.totalPaise)}</b></div>
@@ -25,5 +25,6 @@ export default function Receipt({ s }: { s: Sale }) {
     <p className="mut">Prices include GST of {inr(s.taxPaise)}. Paid by {s.method}. Served by {s.by}.</p>
     {qr && <p className="center"><img src={qr} alt="UPI QR code" width={170} height={170} /><br /><span className="mut">Scan to pay {inr(s.totalPaise)}</span></p>}
     <button className="btn sec full noprint" onClick={() => window.print()}>Print or save as PDF</button>
+    <button className="btn sec full noprint" style={{ marginTop: '.5rem' }} onClick={() => { const st = document.createElement('style'); st.textContent = '@page{size:58mm auto;margin:2mm}.receipt{width:54mm!important;max-width:54mm!important;font-size:11px!important}'; document.head.appendChild(st); window.addEventListener('afterprint', () => st.remove(), { once: true }); window.print(); }}>Print 58 mm thermal</button>
     <a className="btn full noprint" style={{ marginTop: '.5rem', textAlign: 'center' }} href={wa} target="_blank" rel="noreferrer">Share on WhatsApp</a></div>;
 }

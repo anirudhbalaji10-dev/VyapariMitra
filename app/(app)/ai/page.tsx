@@ -1,11 +1,11 @@
 'use client';
 import { useState } from 'react';
-import { DB, inr, metrics, useDB } from '@/lib/store';
+import { DB, inr, keptItems, metrics, useDB } from '@/lib/store';
 import { useAuth } from '@/context/AuthProvider';
 const day = (n: number) => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - n); return x.getTime(); };
 function answer(d: DB, q: string): string {
   const t = q.toLowerCase(), act = d.products.filter((p) => !p.archived), low = act.filter((p) => p.stock <= p.min);
-  const sold = (from: number) => { const m: Record<string, number> = {}; d.sales.filter((s) => !s.refunded && s.t >= from).forEach((s) => s.items.forEach((i) => { m[i.name] = (m[i.name] || 0) + i.qty; })); return m; };
+  const sold = (from: number) => { const m: Record<string, number> = {}; d.sales.filter((s) => !s.refunded && s.t >= from).forEach((s) => keptItems(s).forEach((i) => { m[i.name] = (m[i.name] || 0) + i.qty; })); return m; };
   if (/why|decreas|drop|fell/.test(t)) { const a = metrics(d, day(6)), b = metrics(d, day(13), day(6)), out = act.filter((p) => p.stock <= 0).map((p) => p.name);
     return `Last 7 days: ${inr(a.rev)} from ${a.S.length} bills. The 7 days before: ${inr(b.rev)} from ${b.S.length} bills. ${a.rev < b.rev ? 'Sales are lower.' : 'Sales are not lower.'}${out.length ? ' Out of stock now: ' + out.join(', ') + '. Missing items can cost sales.' : ''}`; }
   if (/reorder|order|buy/.test(t)) return low.length ? 'Suggested reorder (to reach twice the alert level):\n' + low.map((p) => `• ${p.name}: ${p.stock} left, order about ${Math.max(p.min * 2 - p.stock, 1)}`).join('\n') : 'Nothing needs reordering right now.';
