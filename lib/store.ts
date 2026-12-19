@@ -6,9 +6,9 @@ export type Product = { id: string; name: string; sku: string; barcode: string; 
 export type SaleItem = { productId: string; name: string; qty: number; unitPaise: number; costPaise: number; gstBps: number; discountPaise: number; netPaise: number };
 export type Sale = { id: string; billNo: string; t: number; items: SaleItem[]; subtotalPaise: number; discountPaise: number; taxPaise: number; totalPaise: number; method: string; customer: string; customerId?: string; refunded?: number; returns?: { t: number; by: string; lines: { productId: string; qty: number; amountPaise: number }[] }[]; retPaise?: number; retTax?: number; retCogs?: number; by: string };
 export type Move = { id: string; t: number; productId: string; name: string; delta: number; after: number; type: string; by: string };
-export type DB = { n: number; products: Product[]; sales: Sale[]; moves: Move[]; customers: Customer[]; ledger: Ledger[]; expenses: Expense[]; purchases: Purchase[]; settings: Settings };
+export type DB = { n: number; products: Product[]; sales: Sale[]; moves: Move[]; customers: Customer[]; ledger: Ledger[]; expenses: Expense[]; purchases: Purchase[]; settings: Settings; orders: Order[] };
 const KEY = 'vm-local-v1';
-const seed = (): DB => ({ n: 1, sales: [], moves: [], customers: [], ledger: [], expenses: [], purchases: [], settings: { ...DEFAULTS }, products: ([
+const seed = (): DB => ({ n: 1, sales: [], moves: [], customers: [], ledger: [], expenses: [], purchases: [], orders: [], settings: { ...DEFAULTS }, products: ([
   ['Basmati rice', 'Grocery', '1 kg', 95, 120, 0, 40, 10], ['Toor dal', 'Grocery', '1 kg', 120, 145, 0, 28, 8], ['Sunflower oil', 'Grocery', '1 L', 140, 165, 500, 6, 8],
   ['Iodised salt', 'Grocery', '1 kg', 20, 28, 0, 50, 12], ['Sugar', 'Grocery', '1 kg', 40, 46, 0, 35, 10], ['Masala tea', 'Beverages', '250 g', 105, 130, 500, 14, 6],
   ['Glucose biscuits', 'Snacks', 'pack', 8, 10, 1800, 3, 15], ['Salted butter', 'Dairy', '100 g', 50, 58, 1200, 12, 5], ['Toned milk', 'Dairy', '500 ml', 25, 28, 0, 24, 10],
@@ -17,13 +17,13 @@ const seed = (): DB => ({ n: 1, sales: [], moves: [], customers: [], ledger: [],
 let db: DB | null = null; const subs = new Set<() => void>();
 function read(): DB {
   if (db) return db;
-  try { const s = localStorage.getItem(KEY); if (s) { db = JSON.parse(s) as DB; db.customers ??= []; db.ledger ??= []; db.expenses ??= []; db.purchases ??= []; db.settings ??= { ...DEFAULTS }; return db; } } catch {}
+  try { const s = localStorage.getItem(KEY); if (s) { db = JSON.parse(s) as DB; db.customers ??= []; db.ledger ??= []; db.expenses ??= []; db.purchases ??= []; db.settings ??= { ...DEFAULTS }; db.orders ??= []; return db; } } catch {}
   db = seed(); write(); return db;
 }
 function write() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {} subs.forEach((f) => f()); }
 export function useDB() {
   const [d, set] = useState<DB | null>(null);
-  useEffect(() => { const f = () => set({ ...read() }); f(); subs.add(f); return () => { subs.delete(f); }; }, []);
+  useEffect(() => { const f = () => set({ ...read() }); const s = (e: StorageEvent) => { if (e.key === KEY) { db = null; f(); } }; f(); subs.add(f); window.addEventListener('storage', s); return () => { subs.delete(f); window.removeEventListener('storage', s); }; }, []);
   return d;
 }
 const mv = (p: Product, delta: number, type: string, by: string): Move => ({ id: Math.random().toString(36).slice(2), t: Date.now(), productId: p.id, name: p.name, delta, after: p.stock, type, by });
@@ -100,7 +100,7 @@ export const exportData = () => JSON.stringify(read());
 export function importData(j: string) {
   let o: DB; try { o = JSON.parse(j); } catch { throw new Error('That file is not a valid backup'); }
   if (!o || !Array.isArray(o.products) || !Array.isArray(o.sales)) throw new Error('That file is not a VyapariMitra backup');
-  o.customers ??= []; o.ledger ??= []; o.expenses ??= []; o.purchases ??= []; o.moves ??= []; o.settings ??= { ...DEFAULTS }; db = o; write();
+  o.customers ??= []; o.ledger ??= []; o.expenses ??= []; o.purchases ??= []; o.moves ??= []; o.settings ??= { ...DEFAULTS }; o.orders ??= []; db = o; write();
 }
 export function deleteExpense(id: string) { const d = read(); d.expenses = d.expenses.filter((e) => e.id !== id); write(); }
 export function updateCustomer(id: string, v: { name: string; phone: string; address: string }) { const c = read().customers.find((x) => x.id === id); if (c) { Object.assign(c, v); write(); } }
@@ -154,3 +154,26 @@ export function importProducts(text: string, by: string) {
   });
   return { added, skipped };
 }
+export type Order = { id: string; no: string; t: number; customerEmail: string; customerName: string; items: { productId: string; name: string; qty: number; unitPaise: number }[]; totalPaise: number; paidPaise: number; verified: boolean; mode: 'full' | 'advance'; status: 'placed' | 'preparing' | 'ready' | 'completed' | 'cancelled'; history: { t: number; status: string }[]; note: string; saleId?: string };
+export const ORDER_LABEL: Record<string, string> = { placed: 'Order placed', preparing: 'Being prepared', ready: 'Ready for pickup', completed: 'Done', cancelled: 'Cancelled' };
+export function placeOrder(v: { email: string; name: string; cart: { id: string; qty: number }[]; mode: 'full' | 'advance'; paidPaise: number; note: string }): Order {
+  const d = read(); let total = 0;
+  const items = v.cart.map((c) => {
+    const p = d.products.find((x) => x.id === c.id); if (!p || p.archived) throw new Error('An item is no longer available');
+    if (!(c.qty > 0) || (!p.loose && !Number.isInteger(c.qty))) throw new Error('Invalid quantity');
+    if (p.stock < c.qty) throw new Error(`Only ${p.stock} of ${p.name} in stock`);
+    total += Math.round(p.pricePaise * c.qty); return { productId: p.id, name: p.name, qty: c.qty, unitPaise: p.pricePaise };
+  });
+  if (!items.length) throw new Error('Your cart is empty');
+  const min = Math.min(total, Math.ceil((total * 0.2) / 100) * 100), paid = v.mode === 'full' ? total : v.paidPaise;
+  if (v.mode === 'advance' && (paid < min || paid > total)) throw new Error(`The advance must be between ${inr(min)} and ${inr(total)}`);
+  const o: Order = { id: 'o' + Date.now().toString(36), no: 'O-' + String(d.orders.length + 1).padStart(4, '0'), t: Date.now(), customerEmail: v.email, customerName: v.name, items, totalPaise: total, paidPaise: paid, verified: false, mode: v.mode, status: 'placed', history: [{ t: Date.now(), status: 'placed' }], note: v.note };
+  d.orders.unshift(o); write(); return o;
+}
+export function setOrderStatus(id: string, status: Order['status'], by: string) {
+  const d = read(); const o = d.orders.find((x) => x.id === id); if (!o) throw new Error('Order not found');
+  if (o.status === 'completed' || o.status === 'cancelled') throw new Error('This order is already closed');
+  if (status === 'completed') o.saleId = checkout(o.items.map((i) => ({ id: i.productId, qty: i.qty })), 0, 'order', o.customerName, by, 100).id;
+  o.status = status; o.history.push({ t: Date.now(), status }); write();
+}
+export function confirmOrderPayment(id: string) { const o = read().orders.find((x) => x.id === id); if (o) { o.verified = true; write(); } }
