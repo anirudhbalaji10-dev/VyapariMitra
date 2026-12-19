@@ -7,9 +7,15 @@ service cloud.firestore {
       && prof().shopId == s && prof().role in ['owner', 'employee'] && prof().get('active', true) == true; }
     // profiles, shops, members and orders are created by the server only (Admin SDK)
     match /users/{uid} { allow read: if signedIn() && request.auth.uid == uid; }
-    match /shops/{s} { allow read: if isStaff(s);
-      match /members/{m} { allow read: if isStaff(s); } }
-    // what customers may see: shop details and the product list
+    match /shops/{s} {
+      allow read: if isStaff(s);
+      match /members/{m} { allow read: if isStaff(s); }
+      // shop data: employees may work with products, bills, customers and the bill counter; the owner can change everything
+      match /{col}/{id} {
+        allow read: if isStaff(s);
+        allow write: if col != 'members' && isStaff(s) && (col in ['products', 'sales', 'moves', 'customers', 'ledger', 'counters'] || prof().role == 'owner');
+      }
+    }
     match /publicShops/{s} { allow read: if signedIn(); allow write: if isStaff(s); }
     match /orders/{o} {
       allow read: if signedIn() && (resource.data.customerUid == request.auth.uid || isStaff(resource.data.shopId));

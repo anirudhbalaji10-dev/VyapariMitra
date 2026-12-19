@@ -10,6 +10,7 @@ export const POST = handle(async (req) => {
   batch.set(shop, { name: b.shopName, ownerUid: user.uid, createdAt: FieldValue.serverTimestamp() });
   batch.set(shop.collection('members').doc(user.uid), { role: 'owner', name: b.ownerName, email: user.email ?? '', active: true });
   batch.set(db.doc(`publicShops/${shop.id}`), { name: b.shopName, address: b.address, phone: b.phone, upi: '', products: [], updatedAt: Date.now() });
+  batch.set(db.doc(`shops/${shop.id}/meta/settings`), { shop: b.shopName, address: b.address, phone: b.phone, gstin: '', upi: '' });
   batch.set(u, { role: 'owner', name: b.ownerName, email: user.email ?? '', phone: b.phone, language: b.language, shopId: shop.id, active: true });
   await batch.commit(); return { shopId: shop.id };
 });

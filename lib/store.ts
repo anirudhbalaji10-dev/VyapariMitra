@@ -8,19 +8,21 @@ export type Sale = { id: string; billNo: string; t: number; items: SaleItem[]; s
 export type Move = { id: string; t: number; productId: string; name: string; delta: number; after: number; type: string; by: string };
 export type DB = { n: number; products: Product[]; sales: Sale[]; moves: Move[]; customers: Customer[]; ledger: Ledger[]; expenses: Expense[]; purchases: Purchase[]; settings: Settings; orders: Order[] };
 const KEY = 'vm-local-v1';
-const seed = (): DB => ({ n: 1, sales: [], moves: [], customers: [], ledger: [], expenses: [], purchases: [], orders: [], settings: { ...DEFAULTS }, products: ([
+const seedDemo = (): DB => ({ n: 1, sales: [], moves: [], customers: [], ledger: [], expenses: [], purchases: [], orders: [], settings: { ...DEFAULTS }, products: ([
   ['Basmati rice', 'Grocery', '1 kg', 95, 120, 0, 40, 10], ['Toor dal', 'Grocery', '1 kg', 120, 145, 0, 28, 8], ['Sunflower oil', 'Grocery', '1 L', 140, 165, 500, 6, 8],
   ['Iodised salt', 'Grocery', '1 kg', 20, 28, 0, 50, 12], ['Sugar', 'Grocery', '1 kg', 40, 46, 0, 35, 10], ['Masala tea', 'Beverages', '250 g', 105, 130, 500, 14, 6],
   ['Glucose biscuits', 'Snacks', 'pack', 8, 10, 1800, 3, 15], ['Salted butter', 'Dairy', '100 g', 50, 58, 1200, 12, 5], ['Toned milk', 'Dairy', '500 ml', 25, 28, 0, 24, 10],
   ['Bath soap', 'Personal care', '75 g', 32, 42, 1800, 30, 8], ['Dishwash bar', 'Household', '200 g', 14, 20, 1800, 0, 6]] as [string, string, string, number, number, number, number, number][])
   .map((a, i) => ({ id: 'p' + (i + 1), name: a[0], sku: 'SKU' + String(i + 1).padStart(3, '0'), barcode: '890100' + String(i + 1).padStart(4, '0'), category: a[1], unit: a[2], costPaise: a[3] * 100, pricePaise: a[4] * 100, gstBps: a[5], stock: a[6], min: a[7] })) });
+let hook: (() => void) | null = null;
 let db: DB | null = null; const subs = new Set<() => void>();
 function read(): DB {
   if (db) return db;
   try { const s = localStorage.getItem(KEY); if (s) { db = JSON.parse(s) as DB; db.customers ??= []; db.ledger ??= []; db.expenses ??= []; db.purchases ??= []; db.settings ??= { ...DEFAULTS }; db.orders ??= []; return db; } } catch {}
   db = seed(); write(); return db;
 }
-function write() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {} subs.forEach((f) => f()); }
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {} subs.forEach((f) => f()); }
+function write() { persist(); hook?.(); }
 export function useDB() {
   const [d, set] = useState<DB | null>(null);
   useEffect(() => { const f = () => set({ ...read() }); const s = (e: StorageEvent) => { if (e.key === KEY) { db = null; f(); } }; f(); subs.add(f); window.addEventListener('storage', s); return () => { subs.delete(f); window.removeEventListener('storage', s); }; }, []);
@@ -57,7 +59,7 @@ export function checkout(cart: { id: string; qty: number }[], discountPaise: num
     return { productId: p.id, name: p.name, qty, unitPaise: p.pricePaise, costPaise: p.costPaise, gstBps: p.gstBps, discountPaise: disc, netPaise: net };
   });
   const no = d.n++;
-  const sale: Sale = { id: 's' + no, billNo: 'B-' + String(no).padStart(6, '0'), t: Date.now(), items, subtotalPaise: sub, discountPaise, taxPaise: tax, totalPaise: sub - discountPaise, method, customer: cu ? cu.name : customer, customerId: cu?.id, by };
+  const sale: Sale = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), billNo: 'B-' + String(no).padStart(6, '0'), t: Date.now(), items, subtotalPaise: sub, discountPaise, taxPaise: tax, totalPaise: sub - discountPaise, method, customer: cu ? cu.name : customer, customerId: cu?.id, by };
   ls.forEach(({ p, qty }) => { p.stock = Math.round((p.stock - qty) * 1000) / 1000; d.moves.push(mv(p, -qty, 'sale ' + sale.billNo, by)); });
   if (method === 'credit' && cu) { cu.balancePaise += sale.totalPaise; d.ledger.push({ id: rid(), t: Date.now(), customerId: cu.id, type: 'credit_given', amountPaise: sale.totalPaise, ref: sale.billNo }); }
   d.sales.unshift(sale); write(); return sale;
@@ -177,3 +179,23 @@ export function setOrderStatus(id: string, status: Order['status'], by: string) 
   o.status = status; o.history.push({ t: Date.now(), status }); write();
 }
 export function confirmOrderPayment(id: string) { const o = read().orders.find((x) => x.id === id); if (o) { o.verified = true; write(); } }
+// ---- cloud sync support (used by lib/sync.ts) ----
+export type Col = 'products' | 'sales' | 'moves' | 'customers' | 'ledger' | 'expenses' | 'purchases';
+export const setWriteHook = (f: (() => void) | null) => { hook = f; };
+export const snapshotDB = () => read();
+export function resetLocal() { db = { ...seed(), products: [] }; persist(); }
+const sortCol = (d: DB, c: Col) => { const a = d[c] as unknown as { t: number }[]; if (c === 'sales' || c === 'expenses' || c === 'purchases') a.sort((x, y) => y.t - x.t); else if (c === 'moves' || c === 'ledger') a.sort((x, y) => x.t - y.t); };
+export function applyRemote(col: Col, id: string, data: Record<string, unknown> | null) {
+  const d = read(), arr = d[col] as unknown as { id: string }[], i = arr.findIndex((x) => x.id === id);
+  if (data === null) { if (i >= 0) arr.splice(i, 1); } else if (i >= 0) arr[i] = data as never; else arr.push(data as never);
+  sortCol(d, col); persist();
+}
+export function replaceAll(r: Record<Col, Record<string, unknown>[]>, settings?: Settings, n?: number) {
+  const d = read(), o = d as unknown as Record<string, unknown>;
+  (Object.keys(r) as Col[]).forEach((c) => { o[c] = r[c]; sortCol(d, c); });
+  if (settings) d.settings = { ...DEFAULTS, ...settings };
+  d.n = Math.max(n || 1, 1 + Math.max(0, ...d.sales.map((s) => parseInt(String(s.billNo).slice(2), 10) || 0))); persist();
+}
+export function applyMeta(v: { settings?: Settings; n?: number }) { const d = read(); if (v.settings) d.settings = { ...DEFAULTS, ...v.settings }; if (v.n && v.n > d.n) d.n = v.n; persist(); }
+// A new shop starts with no products, bills or customers. Everything is added by the owner.
+const seed = (): DB => ({ ...seedDemo(), products: [] });

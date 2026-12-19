@@ -9,3 +9,7 @@ Firebase files are kept for later and are not used in this mode.
 With the Firebase values in .env.local the app uses real logins: owners create a shop, owners add employees, customers sign up themselves.
 Deploy the rules: `npx firebase-tools deploy --only firestore:rules`. Then, as owner, open Settings > Online ordering > Publish my products.
 Billing, stock, customers, expenses and reports are still kept in the browser of the shop device (Round 2 moves them to Firestore).
+
+## Round 2: shared shop data
+Products, bills, stock movements, customers, khata, expenses, purchases and settings now live in Firestore (shops/{id}/...) and sync live between devices.
+The first owner device uploads its local data if the cloud is empty. Re-deploy rules: `npx firebase-tools deploy --only firestore:rules`.
