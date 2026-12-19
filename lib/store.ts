@@ -93,7 +93,7 @@ export function csv(rows: (string | number)[][], name: string) {
   const t = rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/csv' })); a.download = name; a.click();
 }
-export type Settings = { shop: string; address: string; phone: string; gstin: string; upi: string };
+export type Settings = { shop: string; address: string; phone: string; gstin: string; upi: string; accent?: string; logo?: string };
 const DEFAULTS: Settings = { shop: SHOP, address: '', phone: '', gstin: '', upi: '' };
 export function saveSettings(s: Settings) { read().settings = s; write(); }
 export const exportData = () => JSON.stringify(read());
@@ -131,4 +131,26 @@ export function returnItems(id: string, lines: { productId: string; qty: number 
 export function refundSale(id: string, by: string) {
   const s = read().sales.find((x) => x.id === id); if (!s) throw new Error('Bill not found');
   returnItems(id, s.items.map((i) => ({ productId: i.productId, qty: Math.round((i.qty - retQty(s, i.productId)) * 1000) / 1000 })), by);
+}
+export function markPurchasePaid(id: string) { const p = read().purchases.find((x) => x.id === id); if (p) { p.paid = true; write(); } }
+function parseCSV(t: string): string[][] {
+  const rows: string[][] = []; let r: string[] = [], c = '', q = false;
+  for (let i = 0; i < t.length; i++) { const ch = t[i];
+    if (q) { if (ch === '"') { if (t[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += ch; }
+    else if (ch === '"') q = true; else if (ch === ',') { r.push(c); c = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i + 1] === '\n') i++; r.push(c); c = ''; rows.push(r); r = []; } else c += ch; }
+  if (c || r.length) { r.push(c); rows.push(r); } return rows.filter((x) => x.some((y) => y.trim()));
+}
+export function importProducts(text: string, by: string) {
+  const rows = parseCSV(text); if (rows.length < 2) throw new Error('The file has no product rows');
+  const h = rows[0].map((x) => x.trim().toLowerCase()), g = (r: string[], k: string) => (r[h.indexOf(k)] || '').trim();
+  if (h.indexOf('name') < 0 || h.indexOf('price') < 0) throw new Error('The first row must have at least these columns: name, price');
+  const d = read(); let added = 0; const skipped: string[] = [];
+  rows.slice(1).forEach((r, i) => {
+    const name = g(r, 'name'), price = Math.round((parseFloat(g(r, 'price')) || 0) * 100);
+    if (!name || price <= 0) { skipped.push('row ' + (i + 2) + ' needs a name and price'); return; }
+    if (d.products.some((p) => !p.archived && (p.name.toLowerCase() === name.toLowerCase() || (!!g(r, 'barcode') && p.barcode === g(r, 'barcode'))))) { skipped.push(name + ' already exists'); return; }
+    addProduct({ name, sku: g(r, 'sku'), barcode: g(r, 'barcode'), category: g(r, 'category') || 'General', unit: g(r, 'unit'), costPaise: Math.round((parseFloat(g(r, 'cost')) || 0) * 100), pricePaise: price, gstBps: Math.round((parseFloat(g(r, 'gst')) || 0) * 100), stock: parseFloat(g(r, 'stock')) || 0, min: parseInt(g(r, 'min')) || 5, expiry: g(r, 'expiry') || undefined }, by); added++;
+  });
+  return { added, skipped };
 }

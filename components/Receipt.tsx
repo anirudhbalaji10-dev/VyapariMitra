@@ -13,7 +13,7 @@ export default function Receipt({ s }: { s: Sale }) {
   s.items.forEach((i) => { if (i.gstBps) { const t = Math.round((i.netPaise * i.gstBps) / (10000 + i.gstBps)), a = g[i.gstBps] || [0, 0]; g[i.gstBps] = [a[0] + i.netPaise - t, a[1] + t]; } });
   const ph = d?.customers.find((c) => c.id === s.customerId)?.phone.replace(/\D/g, '').slice(-10);
   const wa = (ph ? 'https://wa.me/91' + ph : 'https://wa.me/') + '?text=' + encodeURIComponent(`${st.shop}\nBill ${s.billNo}\n${s.items.map((i) => `${i.name} x ${i.qty}`).join(', ')}\nTotal: ${inr(s.totalPaise)}\nThank you, visit again!`);
-  return <div className="card receipt"><h2 className="center" style={{ marginBottom: 0 }}>{st.shop}</h2>
+  return <div className="card receipt">{st.logo && <p className="center" style={{ margin: 0 }}><img src={st.logo} alt="" height={48} /></p>}<h2 className="center" style={{ marginBottom: 0 }}>{st.shop}</h2>
     <p className="mut center" style={{ margin: 0, fontSize: '.85rem' }}>{st.address}{st.phone && ' · ' + st.phone}{st.gstin && <><br />GSTIN: {st.gstin}</>}</p>
     {s.refunded && <p className="err center"><b>REFUNDED</b></p>}{!!s.retPaise && !s.refunded && <p className="err center">Partly returned: {inr(s.retPaise)} refunded</p>}
     <p className="mut center">{st.gstin ? 'Tax invoice ' : ''}{s.billNo} · {new Date(s.t).toLocaleString('en-IN')}{s.customer ? ' · ' + s.customer : ''}</p>

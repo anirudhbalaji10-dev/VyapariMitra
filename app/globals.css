@@ -60,3 +60,17 @@ button{color:var(--ink)}input,select{color:var(--ink)}[data-theme=dark] .err{bac
 .cartbar{display:flex;position:fixed;left:.75rem;right:.75rem;bottom:calc(.75rem + env(safe-area-inset-bottom,0px));z-index:20;justify-content:space-between;align-items:center;background:var(--green);color:#fff;border:0;border-radius:14px;padding:.85rem 1rem;font:inherit;box-shadow:0 8px 24px rgba(0,0,0,.28);cursor:pointer}
 }
 @media(prefers-reduced-motion:reduce){.side{transition:none}}
+.chips{display:flex;gap:.4rem;flex-wrap:wrap;margin:.6rem 0}.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:.3rem .8rem;font:inherit;cursor:pointer}.chip.on{background:var(--green);color:#fff;border-color:var(--green)}.chip.fav{border-color:#F2B230}
+.badge{margin-left:auto;background:#F2B230;color:#16221B;border-radius:999px;font-size:.75rem;font-weight:700;padding:0 .5rem}.up{color:var(--green);font-size:.85rem}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:5.5rem;background:var(--ink);color:var(--bg);padding:.7rem 1.1rem;border-radius:12px;z-index:50;animation:fade .2s}
+.tick{width:72px;height:72px;margin:0 auto .5rem;border-radius:50%;background:var(--green);color:#fff;font-size:42px;display:grid;place-items:center;animation:pop .35s}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}@keyframes fade{from{opacity:0}to{opacity:1}}
+html[data-big]{font-size:19px}html[data-big] body{font-size:1.1875rem}
+@media print{.toast,.tick{display:none!important}}
+.brand{display:flex;justify-content:space-between;align-items:center}
+.aa{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:.15rem .55rem;font-weight:700;cursor:pointer;font-size:.9rem}
+@media(min-width:861px){.side{overflow-y:auto}html[data-big] .side{font-size:16px}}
+.tbtn{margin-left:auto;background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:10px;width:40px;height:40px;display:grid;place-items:center;cursor:pointer}
+@media(max-width:860px){.dm-side,.desk{display:none}}
+.brand{flex-wrap:wrap;gap:.4rem}.aa small{font-weight:500;font-size:.75rem}
+.tbtn{width:auto;display:flex;align-items:center;gap:.4rem;padding:0 .8rem;font:inherit;font-weight:600;font-size:.9rem}

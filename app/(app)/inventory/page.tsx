@@ -1,10 +1,10 @@
 'use client';
 import { FormEvent, useState } from 'react';
-import { addProduct, adjustStock, inr, Product, updateProduct, useDB } from '@/lib/store';
+import { addProduct, adjustStock, csv, importProducts, inr, Product, updateProduct, useDB } from '@/lib/store';
 import { useAuth } from '@/context/AuthProvider';
 export default function Inventory() {
   const d = useDB(); const { user } = useAuth();
-  const [q, setQ] = useState(''); const [cat, setCat] = useState(''); const [sort, setSort] = useState('name'); const [edit, setEdit] = useState<Product | 'new' | null>(null); const [err, setErr] = useState(''); const [adj, setAdj] = useState<Record<string, string>>({});
+  const [q, setQ] = useState(''); const [cat, setCat] = useState(''); const [sort, setSort] = useState('name'); const [edit, setEdit] = useState<Product | 'new' | null>(null); const [err, setErr] = useState(''); const [imp, setImp] = useState(''); const [adj, setAdj] = useState<Record<string, string>>({});
   if (!d || !user) return null; const owner = user.role === 'owner';
   const act = d.products.filter((p) => !p.archived), cats = Array.from(new Set(act.map((p) => p.category)));
   const list = act.filter((p) => (p.name + p.sku + p.barcode).toLowerCase().includes(q.toLowerCase()) && (!cat || p.category === cat))
@@ -20,6 +20,7 @@ export default function Inventory() {
   const e = edit && edit !== 'new' ? edit : null, F = (k: keyof Product) => e ? String(e[k] ?? '') : '';
   return <><div className="row"><div><h1>Inventory</h1><span className="mut">{owner ? 'Manage products and stock' : 'View-only for employees'}</span></div>{owner && <button className="btn" onClick={() => { setEdit('new'); setErr(''); }}>Add product</button>}</div>
     {err && <p className="err" role="alert">{err}</p>}
+    {owner && <div className="card"><h2>Import products from a CSV file</h2><p className="mut">Columns: name and price are required. Optional: cost, stock, category, unit, gst, min, barcode, sku, expiry.</p><div className="row"><input type="file" accept=".csv,text/csv" onChange={(ev) => { const el = ev.target, f = el.files?.[0]; if (f) f.text().then((t) => { try { const r = importProducts(t, user!.name); setImp(`Added ${r.added} products.` + (r.skipped.length ? ' Skipped: ' + r.skipped.slice(0, 5).join('; ') + '.' : '')); } catch (x) { setImp(x instanceof Error ? x.message : 'Import failed'); } el.value = ''; }); }} /><button className="btn sec sm" onClick={() => csv([['name', 'price', 'cost', 'stock', 'category', 'unit', 'gst', 'min', 'barcode', 'sku', 'expiry'], ['Tea 250 g', '130', '105', '20', 'Beverages', '250 g', '5', '6', '8901234567890', 'TEA250', '']], 'products-template.csv')}>Download template</button></div>{imp && <p>{imp}</p>}</div>}
     {owner && edit && <form className="card" key={e ? e.id : 'new'} onSubmit={save}><h2>{e ? 'Edit product' : 'Add product'}</h2>
       <div className="row"><div><label>Name</label><input name="name" defaultValue={F('name')} required /></div><div><label>SKU</label><input name="sku" defaultValue={F('sku')} /></div><div><label>Barcode</label><input name="barcode" defaultValue={F('barcode')} /></div><div><label>Category</label><input name="category" defaultValue={F('category')} /></div><div><label>Unit</label><input name="unit" defaultValue={F('unit')} placeholder="1 kg" /></div></div>
       <div className="row"><div><label>Cost (₹)</label><input name="cost" type="number" step="0.01" min="0" defaultValue={e ? e.costPaise / 100 : ''} /></div><div><label>Selling price (₹)</label><input name="price" type="number" step="0.01" min="0" defaultValue={e ? e.pricePaise / 100 : ''} required /></div>
