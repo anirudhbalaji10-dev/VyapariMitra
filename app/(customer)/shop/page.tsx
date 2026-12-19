@@ -4,27 +4,37 @@ import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
 import { ArrowLeftRight, ClipboardList, LogOut, Store } from 'lucide-react';
 import { inr, ORDER_LABEL, placeOrder, useDB } from '@/lib/store';
+import { useOrders, useShops } from '@/lib/orders';
+import { api } from '@/lib/api';
+import { firebaseReady } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthProvider';
 import { toast } from '@/lib/toast';
 import Toast from '@/components/Toast';
 const STEPS = ['placed', 'preparing', 'ready', 'completed'];
 export default function Shop() {
   const d = useDB(); const { user, loading, logout } = useAuth(); const r = useRouter();
-  const [tab, setTab] = useState<'shop' | 'orders'>('shop'); const [chosen, setChosen] = useState(false); const [q, setQ] = useState(''); const [cat, setCat] = useState('');
+  const [tab, setTab] = useState<'shop' | 'orders'>('shop'); const [sid, setSid] = useState(''); const [q, setQ] = useState(''); const [cat, setCat] = useState('');
   const [cart, setCart] = useState<Record<string, number>>({}); const [mode, setMode] = useState<'full' | 'advance'>('full'); const [adv, setAdv] = useState(''); const [note, setNote] = useState(''); const [err, setErr] = useState(''); const [qr, setQr] = useState('');
   useEffect(() => { if (!loading && (!user || user.role !== 'customer')) r.replace(user ? '/' : '/login'); }, [loading, user, r]);
-  const prods = (d?.products || []).filter((p) => !p.archived);
+  const shops = useShops(), orders = useOrders('customer'), shopSel = shops.find((s) => s.id === sid); const prods = (shopSel?.products || []).filter((p) => !p.archived);
   const lines = Object.entries(cart).map(([id, qty]) => ({ p: prods.find((x) => x.id === id)!, qty })).filter((l) => l.p && l.qty > 0);
   const total = lines.reduce((a, l) => a + Math.round(l.p.pricePaise * l.qty), 0), minAdv = Math.min(total, Math.ceil((total * 0.2) / 100) * 100);
   const advP = Math.round((parseFloat(adv) || 0) * 100), paid = mode === 'full' ? total : advP, valid = lines.length > 0 && (mode === 'full' || (advP >= minAdv && advP <= total));
-  const upi = d?.settings.upi, shop = d?.settings.shop;
+  const upi = shopSel?.upi, shop = shopSel?.name;
   useEffect(() => { if (upi && valid && paid > 0) QRCode.toDataURL(`upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(shop || '')}&am=${(paid / 100).toFixed(2)}&cu=INR&tn=Order`, { width: 170, margin: 1 }).then(setQr).catch(() => setQr('')); else setQr(''); }, [upi, shop, paid, valid]);
   if (!d || !user || user.role !== 'customer') return null;
-  const st = d.settings, mine = d.orders.filter((o) => o.customerEmail === user.email), openN = mine.filter((o) => o.status !== 'completed' && o.status !== 'cancelled').length;
+  const st = { shop: shopSel?.name || '', address: shopSel?.address || '', phone: shopSel?.phone || '' }, mine = orders.filter((o) => o.customerEmail === user.email), openN = mine.filter((o) => o.status !== 'completed' && o.status !== 'cancelled').length;
   const cats = Array.from(new Set(prods.map((p) => p.category))), list = prods.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()) && (!cat || p.category === cat));
   const add = (id: string, by = 1) => { const p = prods.find((x) => x.id === id); if (!p) return; const n = (cart[id] || 0) + by; if (n > p.stock) { setErr(`Only ${p.stock} of ${p.name} available`); return; } setErr(''); const c = { ...cart }; if (n <= 0) delete c[id]; else c[id] = n; setCart(c); };
   const setLoose = (id: string, v: number) => { const p = prods.find((x) => x.id === id); if (!p) return; if (v > p.stock) { setErr(`Only ${p.stock} ${p.unit} available`); return; } setErr(''); setCart({ ...cart, [id]: isNaN(v) ? 0 : v }); };
-  function place() { try { const o = placeOrder({ email: user!.email, name: user!.name, cart: lines.map((l) => ({ id: l.p.id, qty: l.qty })), mode, paidPaise: paid, note: note.trim() }); setCart({}); setNote(''); setAdv(''); setErr(''); toast('Order ' + o.no + ' placed'); setTab('orders'); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not place the order'); } }
+  async function place() {
+    try {
+      const items = lines.map((l) => ({ id: l.p.id, qty: l.qty }));
+      if (firebaseReady) { const o = await api<{ no: string }>('/api/place-order', { shopId: sid, items: items.map((i) => ({ productId: i.id, qty: i.qty })), mode, paidPaise: paid, note: note.trim() }); toast('Order ' + o.no + ' placed'); }
+      else { const o = placeOrder({ email: user!.email, name: user!.name, cart: items, mode, paidPaise: paid, note: note.trim() }); toast('Order ' + o.no + ' placed'); }
+      setCart({}); setNote(''); setAdv(''); setErr(''); setTab('orders');
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Could not place the order'); }
+  }
   return <><header className="chead"><div className="cbrand"><img src="/icon.svg" alt="" width={34} height={34} /><b>VyapariMitra</b></div><nav className="cnav" aria-label="Customer menu">
     <button className={'cbtn' + (tab === 'shop' ? ' on' : '')} onClick={() => setTab('shop')}><Store size={20} /><span>Shop</span></button>
     <button className={'cbtn' + (tab === 'orders' ? ' on' : '')} onClick={() => setTab('orders')}><ClipboardList size={20} /><span>My orders</span>{openN > 0 && <i className="cdot">{openN}</i>}</button>
@@ -35,9 +45,8 @@ export default function Shop() {
       <div className="mut">{o.items.map((i) => `${i.name} × ${i.qty}`).join(', ')}</div>
       <p>Total <b>{inr(o.totalPaise)}</b> · Paid <b>{inr(o.paidPaise)}</b> · To pay at pickup <b>{inr(o.totalPaise - o.paidPaise)}</b>{o.verified ? ' · Payment confirmed by shop' : ' · Waiting for the shop to confirm payment'}</p></div>)}
       {!mine.length && <p className="mut">You have not placed any orders yet.</p>}</>}
-    {tab === 'shop' && !chosen && <><h1>Choose a kirana shop</h1><div className="card"><h2>{st.shop}</h2><p className="mut">{st.address || 'Address not added'}{st.phone && ' · ' + st.phone}</p><p className="mut">{prods.length} items available</p><button className="btn" onClick={() => setChosen(true)}>Order from this shop</button></div>
-      <p className="mut">Only this shop is available in the demo. More shops will appear once the app is connected online.</p></>}
-    {tab === 'shop' && chosen && <><div className="shopbar"><span><Store size={18} style={{ verticalAlign: '-3px' }} /> <b>{st.shop}</b></span><button className="cbtn2" onClick={() => setChosen(false)}><ArrowLeftRight size={16} />Change shop</button></div>
+    {tab === 'shop' && !sid && <><h1>Choose a kirana shop</h1>{shops.map((s) => <div className="card" key={s.id}><h2>{s.name}</h2><p className="mut">{s.address || 'Address not added'}{s.phone && ' · ' + s.phone}</p><p className="mut">{s.products.length} items available</p><button className="btn" onClick={() => setSid(s.id)}>Order from this shop</button></div>)}{!shops.length && <p className="mut">No shops are taking online orders yet.</p>}</>}
+    {tab === 'shop' && !!sid && <><div className="shopbar"><span><Store size={18} style={{ verticalAlign: '-3px' }} /> <b>{st.shop}</b></span><button className="cbtn2" onClick={() => setSid('')}><ArrowLeftRight size={16} />Change shop</button></div>
       <div className="pos"><div><div className="row"><div><label>Search</label><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search items" /></div><div><label>Category</label><select value={cat} onChange={(e) => setCat(e.target.value)}><option value="">All</option>{cats.map((c) => <option key={c}>{c}</option>)}</select></div></div>
         <div className="tiles">{list.map((p) => <button key={p.id} className="tile" disabled={p.stock <= 0} onClick={() => add(p.id)}><b>{p.name}</b><span className="mut">{p.unit}</span><span className={p.stock <= 0 ? 'red' : 'mut'} style={{ fontSize: '.85rem' }}>{p.stock <= 0 ? 'Out of stock' : 'In stock'}</span><b style={{ marginTop: 'auto' }}>{inr(p.pricePaise)}</b></button>)}</div></div>
         <aside className="card" id="bill"><h2>Your cart</h2>{lines.map((l) => <div className="line" key={l.p.id}><div>{l.p.name}<div className="mut">{inr(l.p.pricePaise)}</div></div>

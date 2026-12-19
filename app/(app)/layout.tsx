@@ -6,10 +6,12 @@ import { ClipboardList, BarChart3, BookUser, Boxes, History, LayoutDashboard, Lo
 import { useAuth } from '@/context/AuthProvider';
 import { Lang, t } from '@/lib/i18n';
 import { useDB } from '@/lib/store';
+import { publishCatalog, useOrders } from '@/lib/orders';
+import { firebaseReady } from '@/lib/firebase';
 import Toast from '@/components/Toast';
 const NAV = [['/', 'dashboard', false, LayoutDashboard], ['/billing', 'billing', false, Receipt], ['/inventory', 'inventory', false, Boxes], ['/purchases', 'purchases', true, Truck], ['/customers', 'customers', false, BookUser], ['/sales', 'sales', false, History], ['/orders', 'orders', false, ClipboardList], ['/expenses', 'expenses', true, Wallet], ['/reports', 'reports', true, BarChart3], ['/ai', 'ai', true, Sparkles], ['/employees', 'employees', true, UserCog], ['/settings', 'settings', true, Settings]] as const;
 export default function AppLayout({ children }: { children: ReactNode }) {
-  const { user, loading, logout } = useAuth(); const r = useRouter(); const path = usePathname(); const d = useDB();
+  const { user, loading, logout } = useAuth(); const r = useRouter(); const path = usePathname(); const d = useDB(); const orders = useOrders('staff');
   const [lang, setLang] = useState<Lang>('en'); const [dark, setDark] = useState(false); const [open, setOpen] = useState(false); const [big, setBig] = useState(false);
   useEffect(() => { if (!loading && !user) r.replace('/login'); else if (user?.role === 'customer') r.replace('/shop'); }, [loading, user, r]);
   useEffect(() => { try { const l = localStorage.getItem('vm-lang'); if (l === 'kn' || l === 'hi') setLang(l); if (localStorage.getItem('vm-theme') === 'dark') { setDark(true); document.documentElement.dataset.theme = 'dark'; } } catch {} }, []);
@@ -20,6 +22,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     const apply = () => { const el = document.documentElement; if (d?.settings.accent && mq.matches) el.style.setProperty('--green', d.settings.accent); else el.style.removeProperty('--green'); };
     apply(); mq.addEventListener('change', apply); return () => mq.removeEventListener('change', apply);
   }, [d?.settings.accent]);
+  const sig = d ? JSON.stringify([d.settings.shop, d.settings.address, d.settings.phone, d.settings.upi, d.products.map((p) => [p.id, p.name, p.pricePaise, p.stock, p.archived, p.unit, p.category])]) : '';
+  useEffect(() => {
+    if (!firebaseReady || !d || !user?.shopId || user.role === 'customer') return; let ok = false; try { ok = localStorage.getItem('vm-publish') === user.shopId; } catch {} if (!ok) return;
+    const t = setTimeout(() => { publishCatalog(user.shopId!, d).catch(() => {}); }, 2500); return () => clearTimeout(t);
+  }, [sig, user?.shopId]);
   useEffect(() => {
     document.body.style.overflow = open ? 'hidden' : ''; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', k); return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; };
@@ -27,7 +34,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   if (loading || !user || user.role === 'customer') return <div className="auth"><p>Loading</p></div>;
   const toggleDark = () => { const n = !dark; setDark(n); document.documentElement.dataset.theme = n ? 'dark' : 'light'; try { localStorage.setItem('vm-theme', n ? 'dark' : 'light'); } catch {} };
   const toggleBig = () => { const n = !big; setBig(n); if (n) document.documentElement.dataset.big = '1'; else delete document.documentElement.dataset.big; try { localStorage.setItem('vm-big', n ? '1' : ''); } catch {} };
-  const today = new Date().toISOString().slice(0, 10), bad: Record<string, number> = { '/inventory': (d?.products || []).filter((p) => !p.archived && (p.stock <= p.min || (p.expiry && p.expiry <= today))).length, '/customers': (d?.customers || []).filter((c) => c.balancePaise > 0).length, '/orders': (d?.orders || []).filter((o) => o.status === 'placed').length };
+  const today = new Date().toISOString().slice(0, 10), bad: Record<string, number> = { '/inventory': (d?.products || []).filter((p) => !p.archived && (p.stock <= p.min || (p.expiry && p.expiry <= today))).length, '/customers': (d?.customers || []).filter((c) => c.balancePaise > 0).length, '/orders': orders.filter((o) => o.status === 'placed').length };
   const owner = user.role === 'owner', cur = NAV.find((n) => n[0] === path), lk = { color: '#fff', display: 'inline-flex', gap: '.3rem', alignItems: 'center' } as const;
   return <div className="shell">
     <header className="topbar"><button className="logobtn" aria-label="Open menu" aria-expanded={open} aria-controls="sidemenu" onClick={() => setOpen(true)}><img src="/icon.svg" alt="" width={40} height={40} /></button><span className="ttl">{cur ? t(lang, cur[1]) : 'VyapariMitra'}</span><button className="tbtn" aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleDark}>{dark ? <Sun size={18} /> : <Moon size={18} />}<span>{dark ? 'Light' : 'Dark'}</span></button></header>

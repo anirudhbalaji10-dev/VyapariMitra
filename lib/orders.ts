@@ -1,0 +1,36 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { arrayUnion, collection, doc, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { db as fdb, firebaseReady } from './firebase';
+import { useAuth } from '@/context/AuthProvider';
+import { checkout, confirmOrderPayment, DB, Order, Product, setOrderStatus, useDB } from './store';
+export function useOrders(kind: 'staff' | 'customer'): Order[] {
+  const { user } = useAuth(); const d = useDB(); const [o, set] = useState<Order[]>([]); const key = kind === 'staff' ? user?.shopId : user?.uid;
+  useEffect(() => {
+    if (!firebaseReady || !key) return;
+    const q = query(collection(fdb, 'orders'), where(kind === 'staff' ? 'shopId' : 'customerUid', '==', key));
+    return onSnapshot(q, (s) => set(s.docs.map((x) => ({ ...x.data(), id: x.id }) as Order).sort((a, b) => b.t - a.t)), () => set([]));
+  }, [key, kind]);
+  return firebaseReady ? o : d?.orders || [];
+}
+export async function updateOrder(o: Order, status: Order['status'], by: string) {
+  if (!firebaseReady) { setOrderStatus(o.id, status, by); return; }
+  if (o.status === 'completed' || o.status === 'cancelled') throw new Error('This order is already closed');
+  const saleId = status === 'completed' ? checkout(o.items.map((i) => ({ id: i.productId, qty: i.qty })), 0, 'order', o.customerName, by, 100).id : null;
+  await updateDoc(doc(fdb, 'orders', o.id), { status, history: arrayUnion({ t: Date.now(), status }), ...(saleId ? { saleId } : {}) });
+}
+export async function confirmPayment(o: Order) { if (!firebaseReady) { confirmOrderPayment(o.id); return; } await updateDoc(doc(fdb, 'orders', o.id), { verified: true }); }
+export type ShopInfo = { id: string; name: string; address: string; phone: string; upi: string; products: Product[] };
+export function useShops(): ShopInfo[] {
+  const d = useDB(); const { user } = useAuth(); const [s, set] = useState<ShopInfo[]>([]);
+  useEffect(() => {
+    if (!firebaseReady || !user) return;
+    return onSnapshot(collection(fdb, 'publicShops'), (q) => set(q.docs.map((x) => { const v = x.data(); return { id: x.id, name: v.name || 'Shop', address: v.address || '', phone: v.phone || '', upi: v.upi || '', products: ((v.products || []) as Partial<Product>[]).map((p) => ({ sku: '', barcode: '', costPaise: 0, gstBps: 0, min: 0, unit: '', category: 'General', ...p }) as Product) }; })), () => set([]));
+  }, [user]);
+  if (firebaseReady) return s;
+  return d ? [{ id: 'local', name: d.settings.shop, address: d.settings.address, phone: d.settings.phone, upi: d.settings.upi, products: d.products }] : [];
+}
+export async function publishCatalog(shopId: string, d: DB) {
+  await setDoc(doc(fdb, 'publicShops', shopId), { name: d.settings.shop, address: d.settings.address, phone: d.settings.phone, upi: d.settings.upi, updatedAt: Date.now(),
+    products: d.products.filter((p) => !p.archived).map((p) => ({ id: p.id, name: p.name, pricePaise: p.pricePaise, stock: p.stock, unit: p.unit, category: p.category, loose: !!p.loose })) });
+}

@@ -1,7 +1,10 @@
 'use client';
 import { FormEvent, useEffect, useState } from 'react';
+import { collection, onSnapshot } from 'firebase/firestore';
+import { db as fdb, firebaseReady } from '@/lib/firebase';
+import { api } from '@/lib/api';
 import { getOwnerName, getStaff, saveOwnerName, saveStaff, Staff, useAuth } from '@/context/AuthProvider';
-export default function Employees() {
+function LocalEmployees() {
   const { user, rename } = useAuth(); const [nm, setNm] = useState<Record<string, string>>({}); const [on, setOn] = useState(''); const [ls, setLs] = useState<Staff[]>([]); const [err, setErr] = useState(''); const [pw, setPw] = useState<Record<string, string>>({});
   useEffect(() => { setLs(getStaff()); setOn(getOwnerName()); }, []);
   if (!user) return null; if (user.role !== 'owner') return <p>Only the owner can manage employees.</p>;
@@ -22,3 +25,20 @@ export default function Employees() {
         <td><button className="link" onClick={() => put(ls.map((x) => x.email === s.email ? { ...x, active: !x.active } : x))}>{s.active ? 'Switch off' : 'Switch on'}</button><button className="link" onClick={() => put(ls.filter((x) => x.email !== s.email))}>Remove</button></td></tr>)}
       {!ls.length && <tr><td colSpan={5} className="mut">No employees yet.</td></tr>}</tbody></table></div></>;
 }
+
+type Emp = { uid: string; name: string; email: string; active: boolean };
+function FbEmployees() {
+  const { user } = useAuth(); const [ls, setLs] = useState<Emp[]>([]); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  useEffect(() => { if (!user?.shopId) return; return onSnapshot(collection(fdb, `shops/${user.shopId}/members`), (s) => setLs(s.docs.filter((x) => x.data().role === 'employee').map((x) => ({ uid: x.id, name: x.data().name, email: x.data().email, active: x.data().active !== false })))); }, [user?.shopId]);
+  if (!user) return null; if (user.role !== 'owner') return <p>Only the owner can manage employees.</p>;
+  const act = async (body: object) => { setBusy(true); try { await api('/api/employees', body); setErr(''); } catch (e) { setErr(e instanceof Error ? e.message : 'Failed'); } setBusy(false); };
+  return <><h1>Employees</h1><p className="mut">Each employee signs in with their own email and password. They can use "Forgot password?" on the sign-in page to reset it.</p>
+    <form className="card row" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget), el = e.currentTarget; act({ action: 'create', name: String(f.get('name')).trim(), email: String(f.get('email')).trim(), password: String(f.get('pw')) }).then(() => el.reset()); }}>
+      <div><label>Name</label><input name="name" required /></div><div><label>Login email</label><input name="email" type="email" required /></div><div><label>Password (8+ characters)</label><input name="pw" type="text" required minLength={8} /></div><button className="btn" disabled={busy}>Add employee</button></form>
+    {err && <p className="err">{err}</p>}
+    <div className="card scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Status</th><th></th></tr></thead><tbody>
+      {ls.map((s) => <tr key={s.uid}><td><b>{s.name}</b></td><td>{s.email}</td><td className={s.active ? '' : 'red'}>{s.active ? 'Active' : 'Switched off'}</td>
+        <td><button className="link" disabled={busy} onClick={() => act({ action: 'toggle', uid: s.uid, active: !s.active })}>{s.active ? 'Switch off' : 'Switch on'}</button><button className="link" disabled={busy} onClick={() => act({ action: 'remove', uid: s.uid })}>Remove</button></td></tr>)}
+      {!ls.length && <tr><td colSpan={4} className="mut">No employees yet.</td></tr>}</tbody></table></div></>;
+}
+export default function Employees() { return firebaseReady ? <FbEmployees /> : <LocalEmployees />; }
