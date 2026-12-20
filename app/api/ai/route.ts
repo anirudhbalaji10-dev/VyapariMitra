@@ -34,12 +34,12 @@ export const POST = handle(async (req) => {
     const model = process.env.AI_MODEL; if (!model) throw new HttpError(503, 'Set AI_MODEL to a Gemini model name on the server.');
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gKey },
       body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 1500 } }) });
-    if (!r.ok) throw new HttpError(502, 'The AI service did not answer. Check the key and the model name.');
+    if (!r.ok) { let why = ''; try { why = ((await r.json()) as { error?: { message?: string } }).error?.message || ''; } catch {} throw new HttpError(502, `Google said (${r.status}): ${why.slice(0, 220) || 'no details'}`); }
     const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
     return { answer: (j.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('').trim() || 'I could not find an answer.' };
   }
   const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': aKey!, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({ model: process.env.AI_MODEL || 'claude-sonnet-5-5', max_tokens: 600, system, messages: [{ role: 'user', content: prompt }] }) });
-  if (!r.ok) throw new HttpError(502, 'The AI service did not answer. Try again.');
+  if (!r.ok) { let why = ''; try { why = ((await r.json()) as { error?: { message?: string } }).error?.message || ''; } catch {} throw new HttpError(502, `The AI service said (${r.status}): ${why.slice(0, 220) || 'no details'}`); }
   const j = (await r.json()) as { content?: { text?: string }[] }; return { answer: (j.content || []).map((c) => c.text || '').join('').trim() || 'I could not find an answer.' };
 });
