@@ -1,4 +1,5 @@
 'use client';
+import Skeleton from '@/components/Skeleton';
 import { FormEvent, useState } from 'react';
 import { exportData, importData, saveSettings, useDB } from '@/lib/store';
 import { useAuth } from '@/context/AuthProvider';
@@ -6,7 +7,7 @@ import { firebaseReady } from '@/lib/firebase';
 import { publishCatalog } from '@/lib/orders';
 export default function SettingsPage() {
   const d = useDB(); const { user } = useAuth(); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
-  if (!d || !user) return null; if (user.role !== 'owner') return <p>Only the owner can change settings.</p>; const s = d.settings;
+  if (!d || !user) return <Skeleton />; if (user.role !== 'owner') return <p>Only the owner can change settings.</p>; const s = d.settings;
   function save(e: FormEvent<HTMLFormElement>) { e.preventDefault(); const f = new FormData(e.currentTarget), g = (k: string) => String(f.get(k) || '').trim(); saveSettings({ ...s, shop: g('shop') || 'My Kirana Store', address: g('address'), phone: g('phone'), gstin: g('gstin').toUpperCase(), upi: g('upi'), accent: g('accent') }); setMsg('Saved. New receipts will use these details.'); setErr(''); }
   return <><h1>Settings</h1>
     <form className="card" key={s.shop + s.upi} onSubmit={save}><h2>Shop details (shown on receipts)</h2>

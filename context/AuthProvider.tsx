@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut, User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
-import { auth, db as fdb, firebaseReady } from '@/lib/firebase';
+import { auth, db as fdb, demoAllowed, firebaseReady } from '@/lib/firebase';
 import { api } from '@/lib/api';
 // Without Firebase keys the app runs in DEMO MODE with fixed accounts kept in this browser.
 const OWNER = { email: 'owner@vyaparimitra.in', password: 'Owner@123', name: 'Owner' };
@@ -13,7 +13,7 @@ export function getStaff(): Staff[] { try { const s = localStorage.getItem('vm-s
 export function saveStaff(s: Staff[]) { try { localStorage.setItem('vm-staff', JSON.stringify(s)); } catch {} }
 export function getOwnerName(): string { try { return localStorage.getItem('vm-owner') || OWNER.name; } catch { return OWNER.name; } }
 export function saveOwnerName(n: string) { try { localStorage.setItem('vm-owner', n); } catch {} }
-export type Session = { email: string; name: string; role: 'owner' | 'employee' | 'customer'; shopId?: string; uid?: string };
+export type Session = { email: string; name: string; role: 'owner' | 'employee' | 'customer'; shopId?: string; uid?: string; maxDisc?: number };
 type Reg = { email: string; password: string };
 type Ctx = { user: Session | null; loading: boolean; login: (e: string, p: string) => Promise<string | null>; logout: () => void; rename: (n: string) => void;
   registerOwner: (v: Reg & { ownerName: string; shopName: string; phone: string; address: string }) => Promise<string | null>; registerCustomer: (v: Reg & { name: string; phone: string }) => Promise<string | null> };
@@ -24,13 +24,13 @@ const msg = (e: unknown) => { const c = (e as { code?: string }).code || '';
     : /invalid-credential|wrong-password|user-not-found/.test(c) ? 'Wrong email or password.' : c.includes('too-many') ? 'Too many attempts. Try again later.' : e instanceof Error && !c ? e.message : 'Something went wrong. Check your internet and try again.'; };
 async function profile(u: User): Promise<Session | null> {
   const s = await getDoc(doc(fdb, 'users', u.uid)), v = s.data(); if (!s.exists() || !v || v.active === false) return null;
-  return { email: u.email || '', name: v.name, role: v.role as Session['role'], shopId: v.shopId, uid: u.uid };
+  return { email: u.email || '', name: v.name, role: v.role as Session['role'], shopId: v.shopId, uid: u.uid, maxDisc: v.maxDiscountPct };
 }
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Session | null>(null); const [loading, setLoading] = useState(true); const reg = useRef(false);
   const keep = useCallback((s: Session) => { setUser(s); try { localStorage.setItem('vm-session', JSON.stringify(s)); } catch {} }, []);
   useEffect(() => {
-    if (!firebaseReady) { try { const s = localStorage.getItem('vm-session'); if (s) setUser(JSON.parse(s)); } catch {} setLoading(false); return; }
+    if (!firebaseReady) { if (demoAllowed) { try { const s = localStorage.getItem('vm-session'); if (s) setUser(JSON.parse(s)); } catch {} } setLoading(false); return; }
     return onAuthStateChanged(auth, async (u) => {
       if (reg.current) return; if (!u) { setUser(null); setLoading(false); return; }
       try { const s = await profile(u); if (s) keep(s); else { await signOut(auth); setUser(null); } } catch { setUser(null); }
@@ -42,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try { const c = await signInWithEmailAndPassword(auth, email.trim(), password), s = await profile(c.user);
         if (!s) { await signOut(auth); return 'This account has no shop profile, or it was switched off. Create a new account, or ask the owner.'; } keep(s); return null; } catch (e) { return msg(e); }
     }
+    if (!demoAllowed) return 'This site is not set up yet. Ask the owner to finish the Firebase setup.';
     const em = email.trim().toLowerCase(); let s: Session | null = null;
     if (em === OWNER.email && password === OWNER.password) s = { email: em, name: getOwnerName(), role: 'owner' };
     else { const a = getStaff().find((x) => x.email === em && x.password === password); if (a && !a.active) return 'This account is switched off. Ask the owner.'; if (a) s = { email: em, name: a.name, role: 'employee' }; }

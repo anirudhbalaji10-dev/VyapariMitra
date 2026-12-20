@@ -83,3 +83,10 @@ html[data-big]{font-size:19px}html[data-big] body{font-size:1.1875rem}
 .shopbar{display:flex;justify-content:space-between;align-items:center;gap:.6rem;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:.6rem .8rem;margin-bottom:1rem}
 .cbtn2{display:inline-flex;align-items:center;gap:.35rem;background:none;border:1px solid var(--green);color:var(--green);border-radius:999px;padding:.35rem .8rem;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
 @media(max-width:480px){.cbrand b{display:none}}
+.sk{background:linear-gradient(90deg,var(--line) 25%,var(--surface) 50%,var(--line) 75%);background-size:200% 100%;animation:sh 1.2s infinite;border-radius:12px;margin-bottom:.8rem}@keyframes sh{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.sk{animation:none}}
+.empty{text-align:center;padding:1.5rem 1rem}.empty h2{margin:.6rem 0 .2rem}.empty .btn{margin-top:.6rem}
+.receipt.labels{max-width:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;background:transparent;border:0;box-shadow:none;padding:0}.lbl{background:#fff;color:#000;border:1px dashed #999;padding:6px;text-align:center;font-size:12px}.lbl svg{max-width:100%}
+:root:not([data-theme=dark]){--mut:#5B6A60;--amber:#9A5B00}
+::placeholder{color:var(--mut);opacity:1}
+[data-theme=dark] .up,[data-theme=dark] .ok,[data-theme=dark] .cbtn2{color:#7FD1A2}[data-theme=dark] .cbtn2{border-color:#7FD1A2}[data-theme=dark] .step{color:#B7C7BE}

@@ -1,6 +1,9 @@
 'use client';
+import Skeleton from '@/components/Skeleton';
 import { useState } from 'react';
 import { DB, inr, keptItems, metrics, useDB } from '@/lib/store';
+import { api } from '@/lib/api';
+import { firebaseReady } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthProvider';
 const day = (n: number) => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - n); return x.getTime(); };
 function answer(d: DB, q: string): string {
@@ -22,9 +25,15 @@ function answer(d: DB, q: string): string {
 }
 export default function AI() {
   const d = useDB(); const { user } = useAuth(); const [msgs, set] = useState<{ me: boolean; t: string }[]>([]); const [q, setQ] = useState('');
-  if (!d || !user) return null; if (user.role !== 'owner') return <p>Only the owner can use Vyapari AI.</p>;
-  const ask = (x: string) => { if (!x.trim()) return; set([...msgs, { me: true, t: x }, { me: false, t: answer(d, x) }]); setQ(''); };
-  return <><h1>Vyapari AI</h1><p className="mut">Answers are calculated from your real shop data using fixed rules. A language-model assistant is not connected yet, so it only understands the questions below.</p>
+  if (!d || !user) return <Skeleton />; if (user.role !== 'owner') return <p>Only the owner can use Vyapari AI.</p>;
+  const ask = async (x: string) => {
+    if (!x.trim()) return; const base = [...msgs, { me: true, t: x }]; setQ('');
+    if (!firebaseReady) { set([...base, { me: false, t: answer(d, x) }]); return; }
+    set([...base, { me: false, t: 'Thinking…' }]); let t = '';
+    try { t = (await api<{ answer: string }>('/api/ai', { question: x })).answer; } catch (e) { t = answer(d, x) + '\n\n(The AI service could not be reached: ' + (e instanceof Error ? e.message : 'error') + '. This is the basic answer.)'; }
+    set([...base, { me: false, t }]);
+  };
+  return <><h1>Vyapari AI</h1><p className="mut">{firebaseReady ? 'Ask in English, Kannada or Hindi. Answers come from your real shop figures. If the AI service is not set up, you get a basic answer instead.' : 'Basic answers from fixed rules. Connect Firebase and an AI key for free-form questions.'}</p>
     <div className="row">{['What were my sales today?', 'Which products sold the most this week?', 'What should I reorder?', 'Which products are not selling?', 'What is my gross profit this month?', 'How much credit is outstanding?', 'Why did my sales decrease?'].map((s) => <button key={s} className="btn sec sm" onClick={() => ask(s)}>{s}</button>)}</div>
     <div className="card">{msgs.map((m, i) => <div key={i} className={'msg ' + (m.me ? 'me' : 'bot')}>{m.t}</div>)}{!msgs.length && <p className="mut">Ask a question or tap a suggestion.</p>}
       <form className="row" style={{ marginTop: '.8rem', marginBottom: 0 }} onSubmit={(e) => { e.preventDefault(); ask(q); }}><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask about your shop" aria-label="Question" /><button className="btn">Ask</button></form></div></>;

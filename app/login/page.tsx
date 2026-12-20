@@ -2,7 +2,7 @@
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import { auth, firebaseReady } from '@/lib/firebase';
+import { auth, demoAllowed, firebaseReady } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthProvider';
 export default function Login() {
   const { login, registerOwner, registerCustomer } = useAuth(); const r = useRouter();
@@ -22,7 +22,7 @@ export default function Login() {
     <p style={{ opacity: .8 }}>Fast billing, live stock, khata and daily profit, all in one place for your shop.</p></div>
     <div className="formside"><form className="card" style={{ width: '100%', maxWidth: 400 }} onSubmit={submit}>
       <h2>{mode === 'in' ? 'Sign in' : mode === 'owner' ? 'Create your shop' : 'Customer sign up'}</h2>
-      {!firebaseReady && <p className="mut" style={{ fontSize: '.85rem' }}>Demo mode: Firebase is not set up, so the fixed demo accounts are used.</p>}
+      {!firebaseReady && <p className={demoAllowed ? 'mut' : 'err'} style={{ fontSize: '.85rem' }}>{demoAllowed ? 'Demo mode: Firebase is not set up, so the fixed demo accounts are used.' : 'This site is not set up yet: the Firebase settings are missing, so sign-in is switched off.'}</p>}
       {mode !== 'in' && <><label>Your name</label><input name="name" required />{mode === 'owner' && <><label style={{ marginTop: '.7rem' }}>Shop name</label><input name="shop" required /><label style={{ marginTop: '.7rem' }}>Shop address</label><input name="address" required /></>}
         <label style={{ marginTop: '.7rem' }}>Phone</label><input name="phone" type="tel" required minLength={8} /></>}
       <label style={{ marginTop: '.7rem' }}>Email</label><input name="email" type="email" required autoComplete="username" />

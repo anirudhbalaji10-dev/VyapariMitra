@@ -5,22 +5,46 @@ service cloud.firestore {
     function prof() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
     function isStaff(s) { return signedIn() && exists(/databases/$(db)/documents/users/$(request.auth.uid))
       && prof().shopId == s && prof().role in ['owner', 'employee'] && prof().get('active', true) == true; }
+    function isOwner(s) { return isStaff(s) && prof().role == 'owner'; }
+    function only(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     // profiles, shops, members and orders are created by the server only (Admin SDK)
     match /users/{uid} { allow read: if signedIn() && request.auth.uid == uid; }
     match /shops/{s} {
       allow read: if isStaff(s);
       match /members/{m} { allow read: if isStaff(s); }
-      // shop data: employees may work with products, bills, customers and the bill counter; the owner can change everything
-      match /{col}/{id} {
+      // Employees: sell, change stock, add customers. Everything else is owner only.
+      match /products/{id} {
         allow read: if isStaff(s);
-        allow write: if col != 'members' && isStaff(s) && (col in ['products', 'sales', 'moves', 'customers', 'ledger', 'counters'] || prof().role == 'owner');
+        allow create, delete: if isOwner(s);
+        allow update: if isOwner(s) || (isStaff(s) && only(['stock']));
       }
+      match /sales/{id} {
+        allow read: if isStaff(s);
+        allow create: if isStaff(s);
+        allow update: if isOwner(s) || (isStaff(s) && request.time.toMillis() - resource.data.t < 600000 && only(['returns', 'retPaise', 'retTax', 'retCogs', 'refunded']));
+        allow delete: if false;
+      }
+      match /moves/{id}  { allow read: if isStaff(s); allow create: if isStaff(s); allow update, delete: if isOwner(s); }
+      match /ledger/{id} { allow read: if isStaff(s); allow create: if isStaff(s); allow update, delete: if isOwner(s); }
+      match /audit/{id}  { allow read: if isOwner(s); allow create: if isStaff(s); }
+      match /customers/{id} {
+        allow read, create: if isStaff(s);
+        allow update: if isOwner(s) || (isStaff(s) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['creditLimitPaise']));
+        allow delete: if isOwner(s);
+      }
+      match /counters/{id} { allow read, write: if isStaff(s); }
+      match /meta/{id} { allow read: if isStaff(s); allow write: if isOwner(s); }
+      // cost prices, expenses and purchases: owner only
+      match /costs/{id}     { allow read, write: if isOwner(s); }
+      match /expenses/{id}  { allow read, write: if isOwner(s); }
+      match /purchases/{id} { allow read, write: if isOwner(s); }
     }
     match /publicShops/{s} { allow read: if signedIn(); allow write: if isStaff(s); }
     match /orders/{o} {
       allow read: if signedIn() && (resource.data.customerUid == request.auth.uid || isStaff(resource.data.shopId));
-      allow update: if isStaff(resource.data.shopId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'verified', 'history', 'saleId']);
+      allow update: if isStaff(resource.data.shopId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'verified', 'history', 'saleId']);
+      allow update: if signedIn() && resource.data.customerUid == request.auth.uid && resource.data.status == 'placed' && request.resource.data.status == 'cancelled'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'history']);
     }
   }
 }

@@ -16,7 +16,7 @@ export function useOrders(kind: 'staff' | 'customer'): Order[] {
 export async function updateOrder(o: Order, status: Order['status'], by: string) {
   if (!firebaseReady) { setOrderStatus(o.id, status, by); return; }
   if (o.status === 'completed' || o.status === 'cancelled') throw new Error('This order is already closed');
-  const saleId = status === 'completed' ? checkout(o.items.map((i) => ({ id: i.productId, qty: i.qty })), 0, 'order', o.customerName, by, 100).id : null;
+  const saleId = status === 'completed' ? checkout(o.items.map((i) => ({ id: i.productId, qty: i.qty })), 0, 'order', o.customerName, by, 100, undefined, Object.fromEntries(o.items.map((i) => [i.productId, i.unitPaise]))).id : null;
   await updateDoc(doc(fdb, 'orders', o.id), { status, history: arrayUnion({ t: Date.now(), status }), ...(saleId ? { saleId } : {}) });
 }
 export async function confirmPayment(o: Order) { if (!firebaseReady) { confirmOrderPayment(o.id); return; } await updateDoc(doc(fdb, 'orders', o.id), { verified: true }); }
@@ -30,7 +30,12 @@ export function useShops(): ShopInfo[] {
   if (firebaseReady) return s;
   return d ? [{ id: 'local', name: d.settings.shop, address: d.settings.address, phone: d.settings.phone, upi: d.settings.upi, products: d.products }] : [];
 }
-export async function publishCatalog(shopId: string, d: DB) {
+export async function cancelMyOrder(o: Order) {
+  if (!firebaseReady) { setOrderStatus(o.id, 'cancelled', o.customerName); return; }
+  if (o.status !== 'placed') throw new Error('The shop has already started this order');
+  await updateDoc(doc(fdb, 'orders', o.id), { status: 'cancelled', history: arrayUnion({ t: Date.now(), status: 'cancelled' }) });
+}
+export async function publishCatalog(shopId: string, d: DB, held: Record<string, number> = {}) {
   await setDoc(doc(fdb, 'publicShops', shopId), { name: d.settings.shop, address: d.settings.address, phone: d.settings.phone, upi: d.settings.upi, updatedAt: Date.now(),
-    products: d.products.filter((p) => !p.archived).map((p) => ({ id: p.id, name: p.name, pricePaise: p.pricePaise, stock: p.stock, unit: p.unit, category: p.category, loose: !!p.loose })) });
+    products: d.products.filter((p) => !p.archived).map((p) => ({ id: p.id, name: p.name, pricePaise: p.pricePaise, stock: Math.max(0, p.stock - (held[p.id] || 0)), unit: p.unit, category: p.category, loose: !!p.loose })) });
 }

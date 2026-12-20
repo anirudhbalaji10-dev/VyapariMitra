@@ -1,11 +1,13 @@
 'use client';
+import Empty from '@/components/Empty';
+import Skeleton from '@/components/Skeleton';
 import { useState } from 'react';
 import { inr, refundSale, retQty, returnItems, useDB } from '@/lib/store';
 import { useAuth } from '@/context/AuthProvider';
 import Receipt from '@/components/Receipt';
 export default function Sales() {
   const d = useDB(); const { user } = useAuth(); const [q, setQ] = useState(''); const [m, setM] = useState(''); const [vid, setVid] = useState(''); const [err, setErr] = useState(''); const [rq, setRq] = useState<Record<string, string>>({});
-  if (!d || !user) return null; const v = d.sales.find((s) => s.id === vid);
+  if (!d || !user) return <Skeleton />; const v = d.sales.find((s) => s.id === vid);
   if (v) {
     const go = (f: () => void) => { try { f(); setErr(''); setRq({}); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not complete the return'); } };
     return <><Receipt s={v} />
@@ -23,5 +25,5 @@ export default function Sales() {
     <div><label>Payment</label><select value={m} onChange={(e) => setM(e.target.value)}><option value="">All</option>{['cash', 'upi', 'card', 'other', 'credit', 'order'].map((x) => <option key={x}>{x}</option>)}</select></div></div>
     <div className="card scroll"><table><thead><tr><th>Bill</th><th>Date</th><th>Customer</th><th>Payment</th><th>Total</th><th>By</th><th></th></tr></thead><tbody>
       {list.map((s) => <tr key={s.id}><td>{s.billNo}</td><td>{new Date(s.t).toLocaleString('en-IN')}</td><td>{s.customer || '-'}</td><td>{s.method}</td><td><b>{inr(s.totalPaise)}</b> {s.refunded ? <span className="red">Refunded</span> : s.retPaise ? <span className="amb">Part-returned</span> : null}</td><td>{s.by}</td><td><button className="link" onClick={() => setVid(s.id)}>View</button></td></tr>)}
-      {!list.length && <tr><td colSpan={7} className="mut">No bills yet.</td></tr>}</tbody></table></div></>;
+      {!list.length && <tr><td colSpan={7}><Empty title="No bills yet" text="Bills appear here after your first sale." href="/billing" label="Create a bill" /></td></tr>}</tbody></table></div></>;
 }

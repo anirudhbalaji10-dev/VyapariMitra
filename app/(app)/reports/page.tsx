@@ -1,20 +1,24 @@
 'use client';
+import Skeleton from '@/components/Skeleton';
 import { useState } from 'react';
 import { csv, inr, keptItems, metrics, sRev, useDB } from '@/lib/store';
 import { useAuth } from '@/context/AuthProvider';
 import Donut from '@/components/Donut';
 export default function Reports() {
-  const d = useDB(); const { user } = useAuth(); const [range, setRange] = useState(7); const [cash, setCash] = useState('');
-  if (!d || !user) return null; if (user.role !== 'owner') return <p>Only the owner can view reports.</p>;
-  const f = new Date(); f.setHours(0, 0, 0, 0); f.setDate(f.getDate() - range + 1); const from = f.getTime(), m = metrics(d, from);
+  const d = useDB(); const { user } = useAuth(); const [range, setRange] = useState('7'); const [cf, setCf] = useState(''); const [ct, setCt] = useState(''); const [cash, setCash] = useState('');
+  if (!d || !user) return <Skeleton />; if (user.role !== 'owner') return <p>Only the owner can view reports.</p>;
+  const td = new Date(); td.setHours(0, 0, 0, 0); let from: number, to = Infinity;
+  if (range === 'month') from = new Date(td.getFullYear(), td.getMonth(), 1).getTime(); else if (range === 'year') from = new Date(td.getFullYear(), 0, 1).getTime();
+  else if (range === 'custom') { from = cf ? new Date(cf + 'T00:00:00').getTime() : 0; to = ct ? new Date(ct + 'T00:00:00').getTime() + 864e5 : Infinity; } else { const f = new Date(td); f.setDate(f.getDate() - Number(range) + 1); from = f.getTime(); }
+  const m = metrics(d, from, to);
   const prod: Record<string, [number, number]> = {}, cat: Record<string, number> = {};
   m.S.forEach((s) => keptItems(s).forEach((i) => { const c = d.products.find((p) => p.id === i.productId)?.category || 'General'; prod[i.name] = [(prod[i.name]?.[0] || 0) + i.qty, (prod[i.name]?.[1] || 0) + i.netPaise]; cat[c] = (cat[c] || 0) + i.netPaise; }));
-  const pur = d.purchases.filter((p) => p.status === 'received' && p.t >= from).reduce((a, p) => a + p.totalPaise, 0), act = d.products.filter((p) => !p.archived);
+  const pur = d.purchases.filter((p) => p.status === 'received' && p.t >= from && p.t < to).reduce((a, p) => a + p.totalPaise, 0), act = d.products.filter((p) => !p.archived);
   const emp: Record<string, [number, number]> = {}, pm: Record<string, number> = {}, pp: Record<string, number> = {}, gst: Record<number, [number, number]> = {};
   m.S.forEach((s) => { emp[s.by] = [(emp[s.by]?.[0] || 0) + 1, (emp[s.by]?.[1] || 0) + sRev(s)]; pm[s.method] = (pm[s.method] || 0) + sRev(s);
     keptItems(s).forEach((i) => { const tx = Math.round((i.netPaise * i.gstBps) / (10000 + i.gstBps)); pp[i.name] = (pp[i.name] || 0) + i.netPaise - tx - Math.round(i.costPaise * i.qty); if (i.gstBps) { const a = gst[i.gstBps] || [0, 0]; gst[i.gstBps] = [a[0] + i.netPaise - tx, a[1] + tx]; } }); });
   const t0 = new Date(); t0.setHours(0, 0, 0, 0); const cashToday = d.sales.filter((s) => !s.refunded && s.method === 'cash' && s.t >= t0.getTime()).reduce((a, s) => a + sRev(s), 0), counted = Math.round((parseFloat(cash) || 0) * 100); const R = ([l, v]: [string, number]) => <tr key={l}><td>{l}</td><td style={{ textAlign: 'right' }}>{inr(v)}</td></tr>;
-  return <><div className="row"><h1>Reports</h1><div style={{ maxWidth: 180 }}><label>Period</label><select value={range} onChange={(e) => setRange(+e.target.value)}><option value={1}>Today</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option></select></div></div>
+  return <><div className="row"><h1>Reports</h1><div style={{ maxWidth: 180 }}><label>Period</label><select value={range} onChange={(e) => setRange(e.target.value)}><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="month">This month</option><option value="year">This year</option><option value="custom">Custom range</option></select></div>{range === 'custom' && <><div><label>From</label><input type="date" value={cf} onChange={(e) => setCf(e.target.value)} /></div><div><label>To</label><input type="date" value={ct} onChange={(e) => setCt(e.target.value)} /></div></>}</div>
     <div className="two"><div className="card"><h2>Profit summary</h2><table style={{ minWidth: 0 }}><tbody>{(([['Sales received (after discounts)', m.rev], ['GST included in sales', -m.tax], ['Net sales (without GST)', m.rev - m.tax], ['Cost of goods sold', -m.cogs], ['Gross profit', m.gp], ['Recorded expenses', -m.exp], ['Estimated operating profit', m.op]]) as [string, number][]).map(R)}</tbody></table>
       <p className="mut">Estimates. Costs use each product&apos;s current cost price, refunded bills are excluded, and only expenses you have recorded are counted.</p></div>
       <div className="card"><h2>Other figures</h2><table style={{ minWidth: 0 }}><tbody>{(([['Discounts given', m.disc], ['Purchases received', pur], ['Stock value at cost', act.reduce((a, p) => a + p.costPaise * p.stock, 0)], ['Customer credit outstanding', d.customers.reduce((a, c) => a + c.balancePaise, 0)]]) as [string, number][]).map(R)}</tbody></table>

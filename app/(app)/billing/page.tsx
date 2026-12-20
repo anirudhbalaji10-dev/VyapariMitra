@@ -1,4 +1,5 @@
 'use client';
+import Skeleton from '@/components/Skeleton';
 import { useEffect, useRef, useState } from 'react';
 import { checkout, inr, refundSale, Sale, useDB } from '@/lib/store';
 import { toast } from '@/lib/toast';
@@ -15,7 +16,7 @@ export default function Billing() {
   const [round, setRound] = useState(false); const [cash, setCash] = useState(''); const [held, setHeld] = useState<Held[]>([]);
   useEffect(() => { try { setHeld(JSON.parse(localStorage.getItem('vm-held') || '[]')); } catch {} }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'F2') { e.preventDefault(); sr.current?.focus(); } if (e.key === 'F9') { e.preventDefault(); payRef.current(); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
-  if (!d || !user) return null;
+  if (!d || !user) return <Skeleton />;
   if (done) {
     payRef.current = () => {};
     return <><div className="tick" aria-hidden>✓</div><p className="center"><b>Sale saved</b></p><Receipt s={done} />{err && <p className="err">{err}</p>}
@@ -35,7 +36,7 @@ export default function Billing() {
   const rm = (id: string) => { const c = { ...cart }; delete c[id]; setCart(c); };
   const setLoose = (id: string, v: number) => { const p = prods.find((x) => x.id === id); if (!p) return; if (v > p.stock) { setErr(`Only ${p.stock} ${p.unit} of ${p.name} in stock`); return; } setErr(''); setCart({ ...cart, [id]: isNaN(v) ? 0 : v }); };
   const sub = paying.reduce((a, l) => a + Math.round(l.p.pricePaise * l.qty), 0), dp = Math.round((parseFloat(disc) || 0) * 100), ro = round ? Math.max(0, sub - dp) % 100 : 0;
-  const total = Math.max(0, sub - dp - ro), maxPct = user.role === 'owner' ? 100 : 5, given = Math.round((parseFloat(cash) || 0) * 100);
+  const total = Math.max(0, sub - dp - ro), maxPct = user.role === 'owner' ? 100 : (user.maxDisc ?? 5), given = Math.round((parseFloat(cash) || 0) * 100);
   function pay() {
     if (busy || !paying.length) return; setBusy(true);
     try { const s = checkout(paying.map((l) => ({ id: l.p.id, qty: l.qty })), dp + ro, method, '', user!.name, maxPct, cust || undefined); setDone(s); setCart({}); setDisc(''); setCust(''); setCash(''); setRound(false); setErr(''); toast('Sale saved: ' + inr(s.totalPaise)); }
@@ -59,7 +60,7 @@ export default function Billing() {
         {l.p.loose ? <div className="qty"><input style={{ width: 84 }} type="number" min="0" step="0.001" aria-label={'Quantity of ' + l.p.name} value={l.qty || ''} onChange={(e) => setLoose(l.p.id, parseFloat(e.target.value))} /><span className="mut">{l.p.unit}</span><button aria-label="Remove item" onClick={() => rm(l.p.id)}>×</button></div>
           : <div className="qty"><button aria-label="Remove one" onClick={() => add(l.p.id, -1)}>−</button>{l.qty}<button aria-label="Add one" onClick={() => add(l.p.id)}>+</button></div>}<b>{inr(Math.round(l.p.pricePaise * l.qty))}</b></div>)}
         {!lines.length && <p className="mut">Tap an item to start the bill.</p>}
-        <div style={{ marginTop: '.7rem' }}><label>Discount (₹){user.role !== 'owner' && ' (employees: up to 5%)'}</label><input type="number" min="0" step="0.5" value={disc} onChange={(e) => setDisc(e.target.value)} /></div>
+        <div style={{ marginTop: '.7rem' }}><label>Discount (₹){user.role !== 'owner' && ` (your limit: ${user.maxDisc ?? 5}%)`}</label><input type="number" min="0" step="0.5" value={disc} onChange={(e) => setDisc(e.target.value)} /></div>
         <div style={{ marginTop: '.5rem' }}><label>Customer (needed for credit)</label><select value={cust} onChange={(e) => setCust(e.target.value)}><option value="">Walk-in customer</option>{d.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
         <div className="pay">{['cash', 'upi', 'card', 'other', 'credit'].map((m) => <button key={m} className={method === m ? 'on' : ''} onClick={() => setMethod(m)}>{m}</button>)}</div>
         <label style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto', minHeight: 0 }} checked={round} onChange={(e) => setRound(e.target.checked)} />Round off to the rupee</label>

@@ -1,11 +1,14 @@
 'use client';
+import Empty from '@/components/Empty';
+import Skeleton from '@/components/Skeleton';
 import { FormEvent, useState } from 'react';
+import Link from 'next/link';
 import { addProduct, adjustStock, csv, importProducts, inr, Product, updateProduct, useDB } from '@/lib/store';
 import { useAuth } from '@/context/AuthProvider';
 export default function Inventory() {
   const d = useDB(); const { user } = useAuth();
   const [q, setQ] = useState(''); const [cat, setCat] = useState(''); const [sort, setSort] = useState('name'); const [edit, setEdit] = useState<Product | 'new' | null>(null); const [err, setErr] = useState(''); const [imp, setImp] = useState(''); const [adj, setAdj] = useState<Record<string, string>>({});
-  if (!d || !user) return null; const owner = user.role === 'owner';
+  if (!d || !user) return <Skeleton />; const owner = user.role === 'owner';
   const act = d.products.filter((p) => !p.archived), cats = Array.from(new Set(act.map((p) => p.category)));
   const list = act.filter((p) => (p.name + p.sku + p.barcode).toLowerCase().includes(q.toLowerCase()) && (!cat || p.category === cat))
     .sort((a, b) => sort === 'price' ? a.pricePaise - b.pricePaise : sort === 'stock' ? a.stock - b.stock : a.name.localeCompare(b.name));
@@ -18,7 +21,7 @@ export default function Inventory() {
   }
   function apply(p: Product) { try { adjustStock(p.id, parseFloat(adj[p.id] || ''), user!.name); setAdj({ ...adj, [p.id]: '' }); setErr(''); } catch (x) { setErr(x instanceof Error ? x.message : 'Could not adjust'); } }
   const e = edit && edit !== 'new' ? edit : null, F = (k: keyof Product) => e ? String(e[k] ?? '') : '';
-  return <><div className="row"><div><h1>Inventory</h1><span className="mut">{owner ? 'Manage products and stock' : 'View-only for employees'}</span></div>{owner && <button className="btn" onClick={() => { setEdit('new'); setErr(''); }}>Add product</button>}</div>
+  return <><div className="row"><div><h1>Inventory</h1><span className="mut">{owner ? 'Manage products and stock' : 'View-only for employees'}</span></div>{owner && <button className="btn" onClick={() => { setEdit('new'); setErr(''); }}>Add product</button>}{owner && <><Link className="btn sec" href="/stockcount">Stock count</Link><Link className="btn sec" href="/labels">Print labels</Link></>}</div>
     {err && <p className="err" role="alert">{err}</p>}
     {owner && <div className="card"><h2>Import products from a CSV file</h2><p className="mut">Columns: name and price are required. Optional: cost, stock, category, unit, gst, min, barcode, sku, expiry.</p><div className="row"><input type="file" accept=".csv,text/csv" onChange={(ev) => { const el = ev.target, f = el.files?.[0]; if (f) f.text().then((t) => { try { const r = importProducts(t, user!.name); setImp(`Added ${r.added} products.` + (r.skipped.length ? ' Skipped: ' + r.skipped.slice(0, 5).join('; ') + '.' : '')); } catch (x) { setImp(x instanceof Error ? x.message : 'Import failed'); } el.value = ''; }); }} /><button className="btn sec sm" onClick={() => csv([['name', 'price', 'cost', 'stock', 'category', 'unit', 'gst', 'min', 'barcode', 'sku', 'expiry'], ['Tea 250 g', '130', '105', '20', 'Beverages', '250 g', '5', '6', '8901234567890', 'TEA250', '']], 'products-template.csv')}>Download template</button></div>{imp && <p>{imp}</p>}</div>}
     {owner && edit && <form className="card" key={e ? e.id : 'new'} onSubmit={save}><h2>{e ? 'Edit product' : 'Add product'}</h2>
@@ -32,7 +35,7 @@ export default function Inventory() {
       {list.map((p) => <tr key={p.id}><td><b>{p.name}</b><br /><span className="mut">{p.sku} · {p.unit}{p.expiry ? ' · exp ' + p.expiry : ''}</span></td><td>{p.category}</td><td>{inr(p.pricePaise)}</td>{owner && <td>{inr(p.costPaise)}</td>}<td>{p.stock}</td>
         <td className={p.stock <= 0 ? 'red' : p.stock <= p.min ? 'amb' : ''}>{p.stock <= 0 ? 'Out of stock' : p.stock <= p.min ? 'Low' : 'OK'}</td>
         {owner && <td><div style={{ display: 'flex', gap: '.3rem' }}><input style={{ width: 70 }} type="number" step="any" aria-label={'Adjust ' + p.name} value={adj[p.id] || ''} onChange={(x) => setAdj({ ...adj, [p.id]: x.target.value })} /><button className="btn sm" onClick={() => apply(p)}>Apply</button>
-          <button className="link" onClick={() => { setEdit(p); setErr(''); window.scrollTo(0, 0); }}>Edit</button><button className="link" onClick={() => updateProduct(p.id, { archived: true })}>Archive</button></div></td>}</tr>)}
-      {!list.length && <tr><td colSpan={7} className="mut">No products found.</td></tr>}</tbody></table></div>
+          <button className="link" onClick={() => { setEdit(p); setErr(''); window.scrollTo(0, 0); }}>Edit</button><button className="link" onClick={() => { if (confirm('Archive ' + p.name + '? It will disappear from billing and the customer shop. Old bills are kept.')) updateProduct(p.id, { archived: true }); }}>Archive</button></div></td>}</tr>)}
+      {!list.length && <tr><td colSpan={7}><Empty title={act.length ? 'No products match' : 'No products yet'} text={act.length ? 'Try a different search or category.' : owner ? 'Add your first product, or import a CSV file above.' : 'The owner has not added any products yet.'} /></td></tr>}</tbody></table></div>
     <div className="card"><h2>Recent stock movements</h2>{d.moves.slice(-12).reverse().map((m) => <div key={m.id}>{new Date(m.t).toLocaleString('en-IN')} · {m.name} · <b className={m.delta < 0 ? 'red' : ''}>{m.delta > 0 ? '+' : ''}{m.delta}</b> → {m.after} · {m.type}</div>)}{!d.moves.length && <p className="mut">No movements yet.</p>}</div></>;
 }
