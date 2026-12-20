@@ -7,7 +7,7 @@ type It = { productId: string; name: string; qty: number; costPaise?: number };
 type Sale = { t: number; totalPaise: number; taxPaise?: number; retPaise?: number; retTax?: number; refunded?: number; items: It[]; returns?: { lines: { productId: string; qty: number }[] }[] };
 export const POST = handle(async (req) => {
   const user = await requireUser(req), { question } = Body.parse(await req.json());
-  const key = process.env.ANTHROPIC_API_KEY; if (!key) throw new HttpError(503, 'The AI key is not set up on the server.');
+  const gKey = process.env.GEMINI_API_KEY, aKey = process.env.ANTHROPIC_API_KEY; if (!gKey && !aKey) throw new HttpError(503, 'The AI key is not set up on the server.');
   const now = Date.now(), recent = (hits.get(user.uid) || []).filter((t) => now - t < 60000);
   if (recent.length >= 8) throw new HttpError(429, 'Please wait a minute before asking again.'); hits.set(user.uid, [...recent, now]);
   const db = adminDb(), me = (await db.doc(`users/${user.uid}`).get()).data();
@@ -28,10 +28,18 @@ export const POST = handle(async (req) => {
     topSellers30Days: Object.entries(l30.q).sort((a, b) => b[1] - a[1]).slice(0, 10), notSoldIn30Days: P.filter((p) => !l30.q[p.name]).map((p) => p.name).slice(0, 15),
     lowStock: P.filter((p) => p.stock > 0 && p.stock <= p.min).map((p) => `${p.name}: ${p.stock} left`), outOfStock: P.filter((p) => p.stock <= 0).map((p) => p.name),
     customerCreditOutstandingRupees: Math.round(owed.reduce((a, b) => a + b, 0) / 100), customersOwing: owed.length, expensesLast31DaysRupees: exp };
-  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: process.env.AI_MODEL || 'claude-sonnet-5-5', max_tokens: 600,
-      system: 'You are Vyapari AI, a business assistant for an Indian kirana shop owner. Answer ONLY from the JSON figures provided. Never invent numbers. If the data needed is missing, say so. Gross profit does not include expenses. Reply in the same language as the question (English, Kannada or Hindi) in short, simple sentences. You cannot change any data, so never claim to have done an action.',
-      messages: [{ role: 'user', content: `Shop figures (amounts in rupees):\n${JSON.stringify(ctx)}\n\nQuestion: ${question}` }] }) });
+  const system = 'You are Vyapari AI, a business assistant for an Indian kirana shop owner. Answer ONLY from the JSON figures provided. Never invent numbers. If the data needed is missing, say so. Gross profit does not include expenses. Reply in the same language as the question (English, Kannada or Hindi) in short, simple sentences. You cannot change any data, so never claim to have done an action.';
+  const prompt = `Shop figures (amounts in rupees):\n${JSON.stringify(ctx)}\n\nQuestion: ${question}`;
+  if (gKey) { // Google Gemini (used when GEMINI_API_KEY is set)
+    const model = process.env.AI_MODEL; if (!model) throw new HttpError(503, 'Set AI_MODEL to a Gemini model name on the server.');
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gKey },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 1500 } }) });
+    if (!r.ok) throw new HttpError(502, 'The AI service did not answer. Check the key and the model name.');
+    const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+    return { answer: (j.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('').trim() || 'I could not find an answer.' };
+  }
+  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': aKey!, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model: process.env.AI_MODEL || 'claude-sonnet-5-5', max_tokens: 600, system, messages: [{ role: 'user', content: prompt }] }) });
   if (!r.ok) throw new HttpError(502, 'The AI service did not answer. Try again.');
   const j = (await r.json()) as { content?: { text?: string }[] }; return { answer: (j.content || []).map((c) => c.text || '').join('').trim() || 'I could not find an answer.' };
 });
