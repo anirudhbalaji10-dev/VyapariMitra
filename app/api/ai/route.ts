@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { adminDb } from '@/lib/firebase-admin';
 import { handle, HttpError, requireUser } from '@/lib/server';
 const Body = z.object({ question: z.string().min(2).max(500) });
+export const maxDuration = 25;
 const hits = new Map<string, number[]>();
 type It = { productId: string; name: string; qty: number; costPaise?: number };
 type Sale = { t: number; totalPaise: number; taxPaise?: number; retPaise?: number; retTax?: number; refunded?: number; items: It[]; returns?: { lines: { productId: string; qty: number }[] }[] };
@@ -30,13 +31,22 @@ export const POST = handle(async (req) => {
     customerCreditOutstandingRupees: Math.round(owed.reduce((a, b) => a + b, 0) / 100), customersOwing: owed.length, expensesLast31DaysRupees: exp };
   const system = 'You are Vyapari AI, a business assistant for an Indian kirana shop owner. Answer ONLY from the JSON figures provided. Never invent numbers. If the data needed is missing, say so. Gross profit does not include expenses. Reply in the same language as the question (English, Kannada or Hindi) in short, simple sentences. You cannot change any data, so never claim to have done an action.';
   const prompt = `Shop figures (amounts in rupees):\n${JSON.stringify(ctx)}\n\nQuestion: ${question}`;
-  if (gKey) { // Google Gemini (used when GEMINI_API_KEY is set)
-    const model = process.env.AI_MODEL; if (!model) throw new HttpError(503, 'Set AI_MODEL to a Gemini model name on the server.');
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gKey },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 1500 } }) });
-    if (!r.ok) { let why = ''; try { why = ((await r.json()) as { error?: { message?: string } }).error?.message || ''; } catch {} throw new HttpError(502, `Google said (${r.status}): ${why.slice(0, 220) || 'no details'}`); }
-    const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-    return { answer: (j.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('').trim() || 'I could not find an answer.' };
+  if (gKey) { // Google Gemini (used when GEMINI_API_KEY is set). Retries when Google is busy and can fall back to other models.
+    const first = process.env.AI_MODEL; if (!first) throw new HttpError(503, 'Set AI_MODEL to a Gemini model name on the server.');
+    const models = [first, ...(process.env.AI_MODEL_FALLBACK || '').split(',').map((s) => s.trim()).filter(Boolean)]; let last = '';
+    for (const m of models) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gKey },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 1500 } }) });
+        if (r.ok) { const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+          return { answer: (j.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('').trim() || 'I could not find an answer.' }; }
+        let why = ''; try { why = ((await r.json()) as { error?: { message?: string } }).error?.message || ''; } catch {}
+        last = `Google said (${r.status}) for ${m}: ${why.slice(0, 160) || 'no details'}`;
+        if (![429, 500, 503].includes(r.status)) throw new HttpError(502, last); // wrong key or model: retrying will not help
+        await new Promise((res) => setTimeout(res, 800));
+      }
+    }
+    throw new HttpError(502, last + ' Google is busy. Try again in a minute.');
   }
   const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': aKey!, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({ model: process.env.AI_MODEL || 'claude-sonnet-5-5', max_tokens: 600, system, messages: [{ role: 'user', content: prompt }] }) });
