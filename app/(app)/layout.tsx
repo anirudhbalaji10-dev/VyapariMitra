@@ -27,7 +27,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   useEffect(() => { if (!firebaseReady || !user?.shopId || user.role === 'customer') return; startSync(user.shopId, user.role); return () => stopSync(); }, [user?.shopId, user?.role]);
   useEffect(() => { setActor(user?.name || ''); }, [user?.name]);
   const held: Record<string, number> = {}; orders.filter((o) => ['placed', 'preparing', 'ready'].includes(o.status)).forEach((o) => o.items.forEach((i) => { held[i.productId] = (held[i.productId] || 0) + i.qty; }));
-  const sig = d ? JSON.stringify([d.settings.shop, d.settings.address, d.settings.phone, d.settings.upi, d.products.map((p) => [p.id, p.name, p.pricePaise, p.stock, p.archived, p.unit, p.category]), held]) : '';
+  const sig = d ? JSON.stringify([d.settings.shop, d.settings.address, d.settings.phone, d.settings.upi, d.settings.hours, d.products.map((p) => [p.id, p.name, p.pricePaise, p.stock, p.archived, p.unit, p.category]), held]) : '';
   useEffect(() => {
     if (!firebaseReady || !d || !user?.shopId || user.role === 'customer') return; if (sync !== 'ready') return;
     const t = setTimeout(() => { publishCatalog(user.shopId!, d, held).catch(() => {}); }, 2500); return () => clearTimeout(t);

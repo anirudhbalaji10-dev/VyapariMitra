@@ -17,7 +17,7 @@ export default function Receipt({ s }: { s: Sale }) {
     <p className="mut center" style={{ margin: 0, fontSize: '.85rem' }}>{st.address}{st.phone && ' · ' + st.phone}{st.gstin && <><br />GSTIN: {st.gstin}</>}</p>
     {s.refunded && <p className="err center"><b>REFUNDED</b></p>}{!!s.retPaise && !s.refunded && <p className="err center">Partly returned: {inr(s.retPaise)} refunded</p>}
     <p className="mut center">{st.gstin ? 'Tax invoice ' : ''}{s.billNo} · {new Date(s.t).toLocaleString('en-IN')}{s.customer ? ' · ' + s.customer : ''}</p>
-    <table><tbody>{s.items.map((i) => <tr key={i.productId}><td>{i.name}<br /><span className="mut">{i.qty} × {inr(i.unitPaise)}</span></td><td style={{ textAlign: 'right' }}>{inr(Math.round(i.unitPaise * i.qty))}</td></tr>)}</tbody></table>
+    <table><tbody>{s.items.map((i) => <tr key={i.productId}><td>{i.name}<br /><span className="mut">{i.qty} × {inr(i.unitPaise)}{i.hsn ? ' · HSN ' + i.hsn : ''}</span></td><td style={{ textAlign: 'right' }}>{inr(Math.round(i.unitPaise * i.qty))}</td></tr>)}</tbody></table>
     <div className="tot"><span>Subtotal</span><span>{inr(s.subtotalPaise)}</span></div>
     {s.discountPaise > 0 && <div className="tot"><span>Discount</span><span>− {inr(s.discountPaise)}</span></div>}
     <div className="tot"><b>Total</b><b className="big">{inr(s.totalPaise)}</b></div>

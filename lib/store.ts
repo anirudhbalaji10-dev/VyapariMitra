@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
 export const SHOP = 'My Kirana Store';
-export const inr = (p: number) => '₹' + (p / 100).toLocaleString('en-IN', { minimumFractionDigits: p % 100 ? 2 : 0, maximumFractionDigits: 2 });
-export type Product = { id: string; name: string; sku: string; barcode: string; category: string; unit: string; costPaise: number; pricePaise: number; gstBps: number; stock: number; min: number; expiry?: string; loose?: boolean; archived?: boolean };
-export type SaleItem = { productId: string; name: string; qty: number; unitPaise: number; costPaise: number; gstBps: number; discountPaise: number; netPaise: number };
+export const inr = (p: number) => (p < 0 ? '−' : '') + '₹' + (Math.abs(p) / 100).toLocaleString('en-IN', { minimumFractionDigits: Math.abs(p) % 100 ? 2 : 0, maximumFractionDigits: 2 });
+export type Product = { id: string; name: string; sku: string; barcode: string; category: string; unit: string; costPaise: number; pricePaise: number; gstBps: number; stock: number; min: number; expiry?: string; loose?: boolean; hsn?: string; archived?: boolean };
+export type SaleItem = { productId: string; name: string; qty: number; unitPaise: number; costPaise: number; gstBps: number; discountPaise: number; netPaise: number; hsn?: string };
 export type Sale = { id: string; billNo: string; t: number; items: SaleItem[]; subtotalPaise: number; discountPaise: number; taxPaise: number; totalPaise: number; method: string; customer: string; customerId?: string; refunded?: number; returns?: { t: number; by: string; lines: { productId: string; qty: number; amountPaise: number }[] }[]; retPaise?: number; retTax?: number; retCogs?: number; by: string };
 export type Move = { id: string; t: number; productId: string; name: string; delta: number; after: number; type: string; by: string };
 export type DB = { n: number; products: Product[]; sales: Sale[]; moves: Move[]; customers: Customer[]; ledger: Ledger[]; expenses: Expense[]; purchases: Purchase[]; settings: Settings; orders: Order[]; audit: Audit[] };
@@ -56,11 +56,11 @@ export function checkout(cart: { id: string; qty: number }[], discountPaise: num
   const items: SaleItem[] = ls.map(({ p, qty }, i) => {
     const pp = over?.[p.id] ?? p.pricePaise, t = Math.round(pp * qty), disc = i === ls.length - 1 ? discountPaise - alloc : Math.round((discountPaise * t) / sub);
     alloc += disc; const net = t - disc; tax += Math.round((net * p.gstBps) / (10000 + p.gstBps));
-    return { productId: p.id, name: p.name, qty, unitPaise: pp, costPaise: 0, gstBps: p.gstBps, discountPaise: disc, netPaise: net };
+    return { productId: p.id, name: p.name, qty, unitPaise: pp, costPaise: 0, hsn: p.hsn || '', gstBps: p.gstBps, discountPaise: disc, netPaise: net };
   });
   if (method === 'credit' && cu?.creditLimitPaise && cu.balancePaise + (sub - discountPaise) > cu.creditLimitPaise) throw new Error(`This would cross the credit limit of ${inr(cu.creditLimitPaise)}. Current balance is ${inr(cu.balancePaise)}.`);
   const no = d.n++;
-  const sale: Sale = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), billNo: 'B-' + String(no).padStart(6, '0'), t: Date.now(), items, subtotalPaise: sub, discountPaise, taxPaise: tax, totalPaise: sub - discountPaise, method, customer: cu ? cu.name : customer, customerId: cu?.id, by };
+  const sale: Sale = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), billNo: invoiceNo(d.settings, no, Date.now()), t: Date.now(), items, subtotalPaise: sub, discountPaise, taxPaise: tax, totalPaise: sub - discountPaise, method, customer: cu ? cu.name : customer, customerId: cu?.id, by };
   ls.forEach(({ p, qty }) => { p.stock = Math.round((p.stock - qty) * 1000) / 1000; d.moves.push(mv(p, -qty, 'sale ' + sale.billNo, by)); });
   if (method === 'credit' && cu) { cu.balancePaise += sale.totalPaise; d.ledger.push({ id: rid(), t: Date.now(), customerId: cu.id, type: 'credit_given', amountPaise: sale.totalPaise, ref: sale.billNo }); }
   d.sales.unshift(sale); write(); return sale;
@@ -96,7 +96,7 @@ export function csv(rows: (string | number)[][], name: string) {
   const t = rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/csv' })); a.download = name; a.click();
 }
-export type Settings = { shop: string; address: string; phone: string; gstin: string; upi: string; accent?: string; logo?: string; suppliers?: Record<string, { phone: string }> };
+export type Settings = { shop: string; address: string; phone: string; gstin: string; upi: string; accent?: string; logo?: string; suppliers?: Record<string, { phone: string }>; hours?: Hours; invoicePrefix?: string; invoiceFy?: boolean };
 const DEFAULTS: Settings = { shop: SHOP, address: '', phone: '', gstin: '', upi: '' };
 export function saveSettings(s: Settings) { read().settings = s; log('Changed shop settings'); write(); }
 export const exportData = () => JSON.stringify(read());
@@ -153,11 +153,11 @@ export function importProducts(text: string, by: string) {
     const name = g(r, 'name'), price = Math.round((parseFloat(g(r, 'price')) || 0) * 100);
     if (!name || price <= 0) { skipped.push('row ' + (i + 2) + ' needs a name and price'); return; }
     if (d.products.some((p) => !p.archived && (p.name.toLowerCase() === name.toLowerCase() || (!!g(r, 'barcode') && p.barcode === g(r, 'barcode'))))) { skipped.push(name + ' already exists'); return; }
-    addProduct({ name, sku: g(r, 'sku'), barcode: g(r, 'barcode'), category: g(r, 'category') || 'General', unit: g(r, 'unit'), costPaise: Math.round((parseFloat(g(r, 'cost')) || 0) * 100), pricePaise: price, gstBps: Math.round((parseFloat(g(r, 'gst')) || 0) * 100), stock: parseFloat(g(r, 'stock')) || 0, min: parseInt(g(r, 'min')) || 5, expiry: g(r, 'expiry') || undefined }, by); added++;
+    addProduct({ name, sku: g(r, 'sku'), barcode: g(r, 'barcode'), category: g(r, 'category') || 'General', unit: g(r, 'unit'), costPaise: Math.round((parseFloat(g(r, 'cost')) || 0) * 100), pricePaise: price, gstBps: Math.round((parseFloat(g(r, 'gst')) || 0) * 100), stock: parseFloat(g(r, 'stock')) || 0, min: parseInt(g(r, 'min')) || 5, expiry: g(r, 'expiry') || undefined, hsn: g(r, 'hsn') || undefined }, by); added++;
   });
   log('Imported ' + added + ' products from CSV'); write(); return { added, skipped };
 }
-export type Order = { id: string; no: string; t: number; customerEmail: string; customerName: string; items: { productId: string; name: string; qty: number; unitPaise: number }[]; totalPaise: number; paidPaise: number; verified: boolean; mode: 'full' | 'advance'; status: 'placed' | 'preparing' | 'ready' | 'completed' | 'cancelled'; history: { t: number; status: string }[]; note: string; delivery?: 'pickup' | 'delivery'; address?: string; saleId?: string };
+export type Order = { id: string; no: string; t: number; customerEmail: string; customerName: string; items: { productId: string; name: string; qty: number; unitPaise: number }[]; totalPaise: number; paidPaise: number; verified: boolean; mode: 'full' | 'advance'; status: 'placed' | 'preparing' | 'ready' | 'completed' | 'cancelled'; history: { t: number; status: string }[]; note: string; delivery?: 'pickup' | 'delivery'; address?: string; shopId?: string; saleId?: string };
 export const ORDER_LABEL: Record<string, string> = { placed: 'Order placed', preparing: 'Being prepared', ready: 'Ready for pickup', completed: 'Done', cancelled: 'Cancelled' };
 export function placeOrder(v: { email: string; name: string; cart: { id: string; qty: number }[]; mode: 'full' | 'advance'; paidPaise: number; note: string; delivery?: 'pickup' | 'delivery'; address?: string }): Order {
   const d = read(); let total = 0;
@@ -195,7 +195,7 @@ export function replaceAll(r: Record<Col, Record<string, unknown>[]>, settings?:
   const d = read(), o = d as unknown as Record<string, unknown>;
   (Object.keys(r) as Col[]).forEach((c) => { o[c] = r[c]; sortCol(d, c); });
   if (settings) d.settings = { ...DEFAULTS, ...settings };
-  d.n = Math.max(n || 1, 1 + Math.max(0, ...d.sales.map((s) => parseInt(String(s.billNo).slice(2), 10) || 0))); persist();
+  d.n = Math.max(n || 1, 1 + Math.max(0, ...d.sales.map((s) => parseInt(String(s.billNo).match(/(\d+)$/)?.[1] || '0', 10)))); persist();
 }
 export function applyMeta(v: { settings?: Settings; n?: number }) { const d = read(); if (v.settings) d.settings = { ...DEFAULTS, ...v.settings }; if (v.n && v.n > d.n) d.n = v.n; persist(); }
 // A new shop starts with no products, bills or customers. Everything is added by the owner.
@@ -219,3 +219,17 @@ export function reversePayment(lid: string) {
 }
 export function scrubCosts() { let n = 0; read().sales.forEach((s) => s.items.forEach((i) => { if (i.costPaise) { i.costPaise = 0; n++; } })); if (n) persist(); return n; }
 export function applyCost(id: string, cost: number) { const p = read().products.find((x) => x.id === id); if (p && p.costPaise !== cost) { p.costPaise = cost; persist(); } }
+export type Hours = { open: string; close: string; closed: number[] };
+// Financial year tag, April to March, e.g. 26-27
+export function fyTag(t: number) { const x = new Date(t), y = x.getMonth() >= 3 ? x.getFullYear() : x.getFullYear() - 1; return String(y).slice(2) + '-' + String(y + 1).slice(2); }
+// Invoice numbers stay within the 16 character limit GST allows: prefix + optional FY + 6 digits
+function invoiceNo(s: Settings, no: number, t: number) { const pre = (s.invoicePrefix || 'B-').slice(0, s.invoiceFy ? 4 : 10); return pre + (s.invoiceFy ? fyTag(t) + '/' : '') + String(no).padStart(6, '0'); }
+// Reorder suggestions from how fast each item really sells (last 30 days), enough for about 17 days
+export function reorderSuggestions(d: DB, days = 30, cover = 17) {
+  const from = Date.now() - days * 864e5, sold: Record<string, number> = {};
+  d.sales.filter((s) => !s.refunded && s.t >= from).forEach((s) => keptItems(s).forEach((i) => { sold[i.productId] = (sold[i.productId] || 0) + i.qty; }));
+  return d.products.filter((p) => !p.archived).map((p) => {
+    const perDay = (sold[p.id] || 0) / days, daysLeft = perDay > 0 ? p.stock / perDay : Infinity, need = Math.ceil(perDay * cover - p.stock), qty = Math.max(0, need, p.stock <= p.min ? p.min * 2 - p.stock : 0);
+    return { p, perDay, daysLeft, qty };
+  }).filter((x) => x.qty > 0).sort((a, b) => a.daysLeft - b.daysLeft);
+}

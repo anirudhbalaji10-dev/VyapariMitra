@@ -10,7 +10,7 @@ function answer(d: DB, q: string): string {
   const t = q.toLowerCase(), act = d.products.filter((p) => !p.archived), low = act.filter((p) => p.stock <= p.min);
   const sold = (from: number) => { const m: Record<string, number> = {}; d.sales.filter((s) => !s.refunded && s.t >= from).forEach((s) => keptItems(s).forEach((i) => { m[i.name] = (m[i.name] || 0) + i.qty; })); return m; };
   if (/why|decreas|drop|fell/.test(t)) { const a = metrics(d, day(6)), b = metrics(d, day(13), day(6)), out = act.filter((p) => p.stock <= 0).map((p) => p.name);
-    return `Last 7 days: ${inr(a.rev)} from ${a.S.length} bills. The 7 days before: ${inr(b.rev)} from ${b.S.length} bills. ${a.rev < b.rev ? 'Sales are lower.' : 'Sales are not lower.'}${out.length ? ' Out of stock now: ' + out.join(', ') + '. Missing items can cost sales.' : ''}`; }
+    return `Last 7 days: ${inr(a.rev)} from ${a.S.length} bill${a.S.length === 1 ? '' : 's'}. The 7 days before: ${inr(b.rev)} from ${b.S.length} bill${b.S.length === 1 ? '' : 's'}. ${a.rev < b.rev ? 'Sales are lower.' : 'Sales are not lower.'}${out.length ? ' Out of stock now: ' + out.join(', ') + '. Missing items can cost sales.' : ''}`; }
   if (/reorder|order|buy/.test(t)) return low.length ? 'Suggested reorder (to reach twice the alert level):\n' + low.map((p) => `• ${p.name}: ${p.stock} left, order about ${Math.max(p.min * 2 - p.stock, 1)}`).join('\n') : 'Nothing needs reordering right now.';
   if (/profit|margin/.test(t)) { const m = metrics(d, new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime());
     const thin = act.filter((p) => p.pricePaise > 0 && (p.pricePaise - p.costPaise) / p.pricePaise < 0.1).map((p) => p.name);
@@ -20,7 +20,7 @@ function answer(d: DB, q: string): string {
   if (/slow|not selling|dead/.test(t)) { const s = sold(day(29)), n = act.filter((p) => !s[p.name]).map((p) => p.name); return n.length ? 'No sales in the last 30 days: ' + n.join(', ') : 'Every product sold at least once in the last 30 days.'; }
   if (/top|best|most|sold/.test(t)) { const s = Object.entries(sold(day(6))).sort((a, b) => b[1] - a[1]).slice(0, 5); return s.length ? 'Best sellers, last 7 days:\n' + s.map(([n, c]) => `• ${n}: ${c}`).join('\n') : 'No sales in the last 7 days yet.'; }
   if (/low|running|stock/.test(t)) return low.length ? 'Low or out of stock:\n' + low.map((p) => `• ${p.name}: ${p.stock} left (alert at ${p.min})`).join('\n') : 'All items are above their alert level.';
-  if (/sale|revenue|today/.test(t)) { const m = metrics(d, day(0)); return `Today: ${inr(m.rev)} from ${m.S.length} bills.`; }
+  if (/sale|revenue|today/.test(t)) { const m = metrics(d, day(0)); return `Today: ${inr(m.rev)} from ${m.S.length} bill${m.S.length === 1 ? '' : 's'}.`; }
   return 'I can answer about today\'s sales, best sellers, low stock, reorders, slow items, gross profit, customer credit, and why sales changed.';
 }
 export default function AI() {
