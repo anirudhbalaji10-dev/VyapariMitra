@@ -6,6 +6,7 @@ import { toast } from '@/lib/toast';
 import { useAuth } from '@/context/AuthProvider';
 import Receipt from '@/components/Receipt';
 import Scanner from '@/components/Scanner';
+import SearchBar from '@/components/SearchBar';
 const EMO: Record<string, string> = { Grocery: '🌾', Beverages: '☕', Snacks: '🍪', Dairy: '🥛', 'Personal care': '🧼', Household: '🧽' };
 const hue = (s: string) => ([...s].reduce((a, c) => a + c.charCodeAt(0), 0) * 37) % 360;
 type Held = { t: number; cart: Record<string, number>; cust: string; disc: string };
@@ -48,7 +49,7 @@ export default function Billing() {
   const resume = (i: number) => { if (paying.length) { setErr('Hold or finish the current bill first.'); return; } const h = held[i]; setCart(h.cart); setCust(h.cust); setDisc(h.disc); saveHeld(held.filter((_, j) => j !== i)); };
   return <><h1>Billing</h1><p className="mut desk">Search, scan, or type a barcode and press Enter. F2 searches and F9 completes the sale.</p>
     {held.length > 0 && <div className="row">{held.map((h, i) => <span key={h.t}><button className="btn sec sm" onClick={() => resume(i)}>Resume bill {i + 1} ({Object.keys(h.cart).length} items)</button><button className="link" aria-label="Delete held bill" onClick={() => saveHeld(held.filter((_, j) => j !== i))}>×</button></span>)}</div>}
-    <div className="pos"><div><input ref={sr} autoFocus placeholder="Search by name, SKU or barcode" aria-label="Search products" value={q} onChange={(e) => setQ(e.target.value)}
+    <div className="pos"><div><SearchBar inputRef={sr} autoFocus placeholder="Search by name, SKU or barcode" value={q} onChange={setQ}
       onKeyDown={(e) => { if (e.key === 'Enter') { const m = prods.find((p) => p.barcode === q.trim() || p.sku.toLowerCase() === ql.trim()); if (m) { add(m.id); setQ(''); } } }} />
       <div style={{ margin: '.6rem 0' }}><label>Category</label><select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Category"><option value="">All</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
       {!q && !cat && fav.length > 0 && <div className="chips">{fav.map((p) => <button key={p.id} className="chip fav" onClick={() => add(p.id)}>★ {p.name}</button>)}</div>}

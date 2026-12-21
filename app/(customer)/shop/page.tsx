@@ -11,6 +11,7 @@ import { firebaseReady } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthProvider';
 import { toast } from '@/lib/toast';
 import Toast from '@/components/Toast';
+import SearchBar from '@/components/SearchBar';
 const STEPS = ['placed', 'preparing', 'ready', 'completed'];
 export default function Shop() {
   const d = useDB(); const { user, loading, logout } = useAuth(); const r = useRouter();
@@ -48,7 +49,7 @@ export default function Shop() {
       {!mine.length && <Empty title="No orders yet" text="Pick a shop and place your first order." />}</>}
     {tab === 'shop' && !sid && <><h1>Choose a kirana shop</h1>{shops.map((s) => <div className="card" key={s.id}><h2>{s.name}</h2><p className="mut">{s.address || 'Address not added'}{s.phone && ' · ' + s.phone}</p><p className="mut">{s.products.length} items available</p><button className="btn" onClick={() => setSid(s.id)}>Order from this shop</button></div>)}{!shops.length && <p className="mut">No shops are taking online orders yet.</p>}</>}
     {tab === 'shop' && !!sid && <><div className="shopbar"><span><Store size={18} style={{ verticalAlign: '-3px' }} /> <b>{st.shop}</b></span><button className="cbtn2" onClick={() => setSid('')}><ArrowLeftRight size={16} />Change shop</button></div>
-      <div className="pos"><div><div className="row"><div><label>Search</label><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search items" /></div><div><label>Category</label><select value={cat} onChange={(e) => setCat(e.target.value)}><option value="">All</option>{cats.map((c) => <option key={c}>{c}</option>)}</select></div></div>
+      <div className="pos"><div><SearchBar value={q} onChange={setQ} placeholder="Search items in this shop" /><div className="row" style={{ marginTop: '.7rem' }}><div><label>Category</label><select value={cat} onChange={(e) => setCat(e.target.value)}><option value="">All</option>{cats.map((c) => <option key={c}>{c}</option>)}</select></div></div>
         <div className="tiles">{list.map((p) => <button key={p.id} className="tile" disabled={p.stock <= 0} onClick={() => add(p.id)}><b>{p.name}</b><span className="mut">{p.unit}</span><span className={p.stock <= 0 ? 'red' : 'mut'} style={{ fontSize: '.85rem' }}>{p.stock <= 0 ? 'Out of stock' : 'In stock'}</span><b style={{ marginTop: 'auto' }}>{inr(p.pricePaise)}</b></button>)}</div></div>
         <aside className="card" id="bill"><h2>Your cart</h2>{lines.map((l) => <div className="line" key={l.p.id}><div>{l.p.name}<div className="mut">{inr(l.p.pricePaise)}</div></div>
           {l.p.loose ? <div className="qty"><input style={{ width: 84 }} type="number" min="0" step="0.001" aria-label={'Quantity of ' + l.p.name} value={l.qty || ''} onChange={(e) => setLoose(l.p.id, parseFloat(e.target.value))} /><span className="mut">{l.p.unit}</span></div>

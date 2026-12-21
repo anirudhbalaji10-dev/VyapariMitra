@@ -90,3 +90,14 @@ html[data-big]{font-size:19px}html[data-big] body{font-size:1.1875rem}
 :root:not([data-theme=dark]){--mut:#5B6A60;--amber:#9A5B00}
 ::placeholder{color:var(--mut);opacity:1}
 [data-theme=dark] .up,[data-theme=dark] .ok,[data-theme=dark] .cbtn2{color:#7FD1A2}[data-theme=dark] .cbtn2{border-color:#7FD1A2}[data-theme=dark] .step{color:#B7C7BE}
+.search{display:flex;align-items:center;gap:.55rem;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:0 .8rem 0 1rem;box-shadow:0 1px 2px rgba(0,0,0,.04);margin-bottom:.4rem}
+.search:focus-within{border-color:var(--green);box-shadow:0 0 0 3px rgba(31,90,58,.18)}.search svg{color:var(--mut);flex:0 0 auto}
+.search input{border:0;background:transparent;padding:.7rem 0;flex:1;outline:none;font-size:1rem;border-radius:0}.search input::-webkit-search-cancel-button{display:none}
+.sx{border:0;background:var(--line);color:var(--ink);border-radius:50%;width:26px;height:26px;display:grid;place-items:center;cursor:pointer;flex:0 0 auto}
+.small{font-size:.85rem}.flabel{align-self:center;min-width:4.2rem}
+.mvrow{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.75rem 0;border-top:1px solid var(--line)}.mvrow:first-of-type{border-top:0}.mvnum{text-align:right;flex:0 0 auto}
+.pill{display:inline-block;min-width:3rem;text-align:center;font-weight:700;font-size:.85rem;border-radius:999px;padding:.12rem .65rem}
+.pill.pos{background:#E3F3EA;color:#14532D}.pill.neg{background:#FCE9E6;color:#8B1D14}.pill.warn{background:#FFF1D6;color:#7A4A00}.pill.pay{background:var(--line);color:var(--ink)}
+[data-theme=dark] .pill.pos{background:#173A28;color:#9BE3B9}[data-theme=dark] .pill.neg{background:#3A1E1B;color:#FFB4A8}[data-theme=dark] .pill.warn{background:#3A2E10;color:#F0B44A}
+.card.list{padding:.2rem 1rem}.srow{display:flex;justify-content:space-between;align-items:center;gap:1rem;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:.85rem .2rem;cursor:pointer;font:inherit;color:var(--ink)}
+.srow:first-child{border-top:0}.srow:hover{background:var(--bg)}.sr{text-align:right;flex:0 0 auto}.sr .pill{margin-top:.2rem}

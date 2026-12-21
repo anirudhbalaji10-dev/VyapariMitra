@@ -3,6 +3,8 @@ import Empty from '@/components/Empty';
 import Skeleton from '@/components/Skeleton';
 import { FormEvent, useState } from 'react';
 import Link from 'next/link';
+import SearchBar from '@/components/SearchBar';
+import Movements from '@/components/Movements';
 import { addProduct, adjustStock, csv, importProducts, inr, Product, updateProduct, useDB } from '@/lib/store';
 import { useAuth } from '@/context/AuthProvider';
 export default function Inventory() {
@@ -29,7 +31,7 @@ export default function Inventory() {
       <div className="row"><div><label>Cost (₹)</label><input name="cost" type="number" step="0.01" min="0" defaultValue={e ? e.costPaise / 100 : ''} /></div><div><label>Selling price (₹)</label><input name="price" type="number" step="0.01" min="0" defaultValue={e ? e.pricePaise / 100 : ''} required /></div>
         <div><label>GST %</label><input name="gst" type="number" step="0.01" min="0" defaultValue={e ? e.gstBps / 100 : 0} /></div>{!e && <div><label>Opening stock</label><input name="stock" type="number" min="0" step="any" defaultValue={0} /></div>}<div><label>Alert at</label><input name="min" type="number" min="0" defaultValue={e ? e.min : 5} /></div><div><label>Expiry date</label><input name="expiry" type="date" defaultValue={F('expiry')} /></div><div><label>Sold by weight or volume</label><input name="loose" type="checkbox" defaultChecked={!!e?.loose} style={{ width: 'auto' }} /></div></div>
       <button className="btn">Save</button> <button type="button" className="link" onClick={() => setEdit(null)}>Cancel</button></form>}
-    <div className="row"><div><label>Search</label><input value={q} onChange={(x) => setQ(x.target.value)} placeholder="Name, SKU or barcode" /></div><div><label>Category</label><select value={cat} onChange={(x) => setCat(x.target.value)}><option value="">All</option>{cats.map((c) => <option key={c}>{c}</option>)}</select></div>
+    <SearchBar value={q} onChange={setQ} placeholder="Search products by name, SKU or barcode" /><div className="row" style={{ marginTop: '.7rem' }}><div><label>Category</label><select value={cat} onChange={(x) => setCat(x.target.value)}><option value="">All</option>{cats.map((c) => <option key={c}>{c}</option>)}</select></div>
       <div><label>Sort by</label><select value={sort} onChange={(x) => setSort(x.target.value)}><option value="name">Name</option><option value="price">Price</option><option value="stock">Stock</option></select></div></div>
     <div className="card scroll"><table><thead><tr><th>Item</th><th>Category</th><th>Price</th>{owner && <th>Cost</th>}<th>Stock</th><th>Status</th>{owner && <th>Adjust (+/−)</th>}</tr></thead><tbody>
       {list.map((p) => <tr key={p.id}><td><b>{p.name}</b><br /><span className="mut">{p.sku} · {p.unit}{p.expiry ? ' · exp ' + p.expiry : ''}</span></td><td>{p.category}</td><td>{inr(p.pricePaise)}</td>{owner && <td>{inr(p.costPaise)}</td>}<td>{p.stock}</td>
@@ -37,5 +39,5 @@ export default function Inventory() {
         {owner && <td><div style={{ display: 'flex', gap: '.3rem' }}><input style={{ width: 70 }} type="number" step="any" aria-label={'Adjust ' + p.name} value={adj[p.id] || ''} onChange={(x) => setAdj({ ...adj, [p.id]: x.target.value })} /><button className="btn sm" onClick={() => apply(p)}>Apply</button>
           <button className="link" onClick={() => { setEdit(p); setErr(''); window.scrollTo(0, 0); }}>Edit</button><button className="link" onClick={() => { if (confirm('Archive ' + p.name + '? It will disappear from billing and the customer shop. Old bills are kept.')) updateProduct(p.id, { archived: true }); }}>Archive</button></div></td>}</tr>)}
       {!list.length && <tr><td colSpan={7}><Empty title={act.length ? 'No products match' : 'No products yet'} text={act.length ? 'Try a different search or category.' : owner ? 'Add your first product, or import a CSV file above.' : 'The owner has not added any products yet.'} /></td></tr>}</tbody></table></div>
-    <div className="card"><h2>Recent stock movements</h2>{d.moves.slice(-12).reverse().map((m) => <div key={m.id}>{new Date(m.t).toLocaleString('en-IN')} · {m.name} · <b className={m.delta < 0 ? 'red' : ''}>{m.delta > 0 ? '+' : ''}{m.delta}</b> → {m.after} · {m.type}</div>)}{!d.moves.length && <p className="mut">No movements yet.</p>}</div></>;
+    <Movements moves={d.moves} /></>;
 }
