@@ -20,6 +20,6 @@ export default function Orders() {
         <p>Total <b>{inr(o.totalPaise)}</b> · Paid online <b>{inr(o.paidPaise)}</b> {o.verified ? '(confirmed)' : <span className="amb">(not yet confirmed)</span>} · Balance to collect <b>{inr(o.totalPaise - o.paidPaise)}</b></p>
         {open && <div className="row" style={{ marginBottom: 0 }}>{nx && <button className="btn sm" onClick={() => go(() => updateOrder(o, nx[0], user.name))}>{nx[1]}</button>}
           {!o.verified && <button className="btn sm sec" onClick={() => go(() => confirmPayment(o))}>Confirm payment received</button>}
-          {o.status !== 'ready' && <button className="link" onClick={() => go(() => updateOrder(o, 'cancelled', user.name))}>Reject order</button>}</div>}</div>; })}
+          {o.status !== 'ready' && <button className="btn sm danger" onClick={() => go(() => updateOrder(o, 'cancelled', user.name))}>Reject order</button>}</div>}</div>; })}
     {!list.length && <Empty title="No orders yet" text="Orders placed by customers appear here." />}</>;
 }

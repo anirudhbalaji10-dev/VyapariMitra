@@ -18,7 +18,7 @@ export default function Sales() {
           {left > 0 && <input style={{ width: 84 }} type="number" min="0" max={left} step="any" aria-label={'Return quantity of ' + i.name} value={rq[i.productId] || ''} onChange={(e) => setRq({ ...rq, [i.productId]: e.target.value })} />}</div>; })}
         {err && <p className="err" role="alert">{err}</p>}
         <button className="btn full" style={{ marginTop: '.6rem' }} onClick={() => go(() => returnItems(v.id, Object.entries(rq).map(([productId, x]) => ({ productId, qty: parseFloat(x) || 0 })), user.name))}>Return selected items</button>
-        <button className="link" onClick={() => { if (confirm('Refund the whole bill ' + v.billNo + '? The items go back into stock.')) go(() => refundSale(v.id, user.name)); }}>Refund the whole bill</button>
+        <button className="btn sm danger" onClick={() => { if (confirm('Refund the whole bill ' + v.billNo + '? The items go back into stock.')) go(() => refundSale(v.id, user.name)); }}>Refund the whole bill</button>
         <p className="mut">Returned items go back into stock. The refunded amount is taken off sales and profit, and any khata credit is reversed. The original bill is kept.</p></div>}
       <p className="center noprint"><button className="btn sec" onClick={() => { setVid(''); setErr(''); setRq({}); }}>Back to list</button></p></>;
   }

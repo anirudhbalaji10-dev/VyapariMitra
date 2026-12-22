@@ -101,3 +101,8 @@ html[data-big]{font-size:19px}html[data-big] body{font-size:1.1875rem}
 [data-theme=dark] .pill.pos{background:#173A28;color:#9BE3B9}[data-theme=dark] .pill.neg{background:#3A1E1B;color:#FFB4A8}[data-theme=dark] .pill.warn{background:#3A2E10;color:#F0B44A}
 .card.list{padding:.2rem 1rem}.srow{display:flex;justify-content:space-between;align-items:center;gap:1rem;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:.85rem .2rem;cursor:pointer;font:inherit;color:var(--ink)}
 .srow:first-child{border-top:0}.srow:hover{background:var(--bg)}.sr{text-align:right;flex:0 0 auto}.sr .pill{margin-top:.2rem}
+.btn.danger{background:var(--surface);color:var(--red);border:1px solid var(--red)}.btn.danger:hover:not(:disabled){background:#FCE9E6;filter:none}
+[data-theme=dark] .btn.danger:hover:not(:disabled){background:#3A1E1B}
+.btn.sec:hover:not(:disabled){background:var(--bg);filter:none}
+td .btn{margin:.15rem .4rem .15rem 0}
+.side .link{display:flex!important;justify-content:center;width:100%;border:1px solid rgba(255,255,255,.45);border-radius:10px;padding:.5rem .8rem;margin-top:.35rem;text-decoration:none}.side .link:hover{background:rgba(255,255,255,.12)}
